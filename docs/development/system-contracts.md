@@ -5,9 +5,11 @@ index points to owning specifications; it does not replace them. **Implemented**
 means current behavior, **approved** means binding design that may remain
 unimplemented, and **proposal** needs a technical decision.
 
-- **Implemented/required:** physical motion, galactic and proper clocks,
-  electricity, radiation, wear, jobs and propulsion limits advance causally.
-  A failed atomic tick leaves the prior committed state intact. Owners:
+- **Required; implemented for the documented physical path:** physical motion,
+  galactic and proper clocks, electricity, radiation, wear, job limits and
+  propulsion limits advance causally there. A failed physical atomic tick
+  leaves the prior committed state intact. Ordinary job completion still
+  has the [TEMP-01B0 limitation](../systems/ordinary-causal-advance.md). Owners:
   [navigation physics](../systems/nav-physics.md),
   [boundaries](../systems/nav-boundaries.md),
   [electrical time](../systems/electrical-proper-time.md),
@@ -24,7 +26,9 @@ unimplemented, and **proposal** needs a technical decision.
   clock integration derives from it. **TEMP-01** will audit and progressively
   correct the remaining subsystems, without treating their current timing as
   already compliant. Owners: [electrical time](../systems/electrical-proper-time.md),
-  [wear](../systems/wear-proper-time.md), and [current status](current-status.md).
+  [wear](../systems/wear-proper-time.md), the [approved temporal-domain
+  policy](../systems/temporal-domain-policy.md), the [ordinary causal design](../systems/ordinary-causal-advance.md),
+  and [current status](current-status.md).
 - **Implemented/required:** propulsion spends authorized fuel; interruption
   and recovery may neither obtain free fuel nor spend absent capsules. Arrival
   requires a real physical stop at the destination. Owners:

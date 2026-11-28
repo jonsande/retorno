@@ -229,3 +229,10 @@ subdivisión y transacción del integrador ordinario. Una prueba mínima deberí
 demostrar igual instante de finalización y efecto único para 10×1 s y 1×10 s
 en reposo; después, llegada legacy, cambios de fase y trabajos P en tránsito
 físico. Ese prerrequisito no incluye relojes externos ni migraciones productivas.
+
+**Continuación TEMP-01B0:** El [diagnóstico reproducible y diseño incremental
+del avance ordinario](ordinary-causal-advance.es.md) estudia la modificación
+arquitectónica autorizada sin implementarla. Las [decisiones aprobadas sobre
+dominios temporales](temporal-domain-policy.es.md) concretan drones,
+supervivencia, radio, nodos remotos, narrativa e hibernación; siguen sin
+implementarse.

@@ -222,3 +222,9 @@ should first show identical completion times and single effects for 10×1 s
 and 1×10 s at rest, then for legacy arrival, phase transitions and P jobs in
 physical transit. No external actor clocks or productive migrations belong
 to that prerequisite.
+
+**TEMP-01B0 follow-up:** The [reproducible ordinary-advance diagnosis and
+incremental design](ordinary-causal-advance.md) studies the authorized
+architectural change without implementing it. The [approved temporal-domain
+decisions](temporal-domain-policy.md) clarify drones, survival, radio,
+remote nodes, narrative and hibernation; they remain unimplemented.

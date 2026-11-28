@@ -5,9 +5,11 @@ a las especificaciones propietarias, sin sustituirlas. **Implementado** es el
 comportamiento actual; **aprobado** vincula el diseño aunque falte código;
 **propuesta** necesita una decisión técnica.
 
-- **Implementado/exigido:** movimiento físico, relojes galáctico y propio,
-  electricidad, radiación, desgaste, trabajos y límites de propulsión avanzan
-  causalmente. Un tick atómico fallido conserva el estado consolidado.
+- **Exigido; implementado en la vía física documentada:** movimiento físico,
+  relojes galáctico y propio, electricidad, radiación, desgaste, límites de
+  trabajos y propulsión avanzan causalmente allí. Un tick físico atómico
+  fallido conserva el estado consolidado. La finalización de trabajos
+  ordinarios todavía presenta la [limitación TEMP-01B0](../systems/ordinary-causal-advance.es.md).
   Propietarios: [física de navegación](../systems/nav-physics.es.md),
   [fronteras](../systems/nav-boundaries.es.md),
   [tiempo eléctrico](../systems/electrical-proper-time.es.md),
@@ -25,7 +27,9 @@ comportamiento actual; **aprobado** vincula el diseño aunque falte código;
   y corregirá progresivamente los demás subsistemas, sin dar por conforme su
   comportamiento temporal actual. Propietarios:
   [tiempo eléctrico](../systems/electrical-proper-time.es.md),
-  [desgaste](../systems/wear-proper-time.es.md) y
+  [desgaste](../systems/wear-proper-time.es.md), la [política aprobada de
+  dominios temporales](../systems/temporal-domain-policy.es.md), el [diseño
+  causal ordinario](../systems/ordinary-causal-advance.es.md) y
   [estado actual](current-status.es.md).
 - **Implementado/exigido:** la propulsión gasta combustible autorizado;
   interrupción y recuperación no obtienen combustible gratis ni gastan
