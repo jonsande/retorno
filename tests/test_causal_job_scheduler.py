@@ -186,7 +186,7 @@ def test_activation_changes_real_load_only_while_running(monkeypatch):
             if system.state.value != "offline"))
 
 
-def test_risk_is_sampled_only_at_resolution_and_once():
+def test_certain_emergency_risk_is_sampled_at_start_and_resolved_once():
     state = game()
     motors = state.ship.systems["engines"]
     motors.health = 0.2
@@ -195,16 +195,18 @@ def test_risk_is_sampled_only_at_resolution_and_once():
     job.risk = RiskProfile(p_fail_per_s=1.0)
     engine = Engine()
     interval, _ = engine._begin_job_interval(state)
-    assert engine._next_job_completion_s(state, interval) == 2.0
-    assert engine._next_job_completion_s(state, interval) == 2.0
+    threshold = job.emergency_hazard_threshold
+    assert threshold is not None
+    assert engine._next_job_completion_s(state, interval) == 0.0
+    assert engine._next_job_completion_s(state, interval) == 0.0
+    assert job.emergency_hazard_threshold == threshold
     assert state.meta.rng_counter == 0
-    engine._advance_job_timers(state, interval, 2.0)
+    engine._advance_job_timers(state, interval, 0.0)
     assert motors.health == 0.2
-    state.clock.t = 2.0
     events, finished = engine._resolve_job_interval(state, interval)
     assert finished == ("J1",)
     assert job.status == JobStatus.FAILED
-    assert job.eta_s == 2.0  # Historical failure leaves ETA unchanged.
+    assert job.eta_s == 2.0
     assert motors.health == 0.2
     assert len([e for e in events if e.type == EventType.JOB_FAILED]) == 1
     with pytest.raises(ValueError, match="already resolved"):

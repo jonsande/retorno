@@ -45,13 +45,15 @@ evento registra historia, pero no fija el dominio de duración de su causa.
    comando. Se conserva por ahora el comportamiento sin opción. La sintaxis
    final y el despertar programado por tiempo biológico requieren diseño y
    aprobación posteriores.
-9. **Riesgo de trabajos de emergencia — aprobado, pendiente de B1B.** El
-   riesgo es continuo y acumulativo: `P(fallo,t) = 1 − (1 − p)^t`, con umbral
-   aleatorio persistente. B1A no cambia la implementación actual del riesgo.
+9. **Riesgo de trabajos de emergencia — implementado en B1B.** El riesgo es
+   continuo y acumulativo: `P(fallo,t) = 1 − (1 − p)^t`, con umbral aleatorio
+   persistente; véase la [especificación](emergency-job-risk.es.md). La
+   exposición de trabajos productivos sigue provisionalmente en G hasta la
+   migración de dominios.
 10. **Empate exacto llegada/trabajo — aprobado, pendiente de B2.** Resolver
     la llegada antes que el trabajo simultáneo y después revalidar el trabajo
     contra el estado tras la llegada.
 
-Salvo la reparación pasiva B1A, estas decisiones no han cambiado la
+Salvo la reparación pasiva B1A y el riesgo de emergencia B1B, estas decisiones no han cambiado la
 simulación. No autorizan TEMP-01C/D/E/F. Toda fase que añada progreso o
 relojes persistentes debe conservar la fidelidad de guardado vigente.

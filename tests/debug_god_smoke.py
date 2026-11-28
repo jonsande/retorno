@@ -17,7 +17,7 @@ from retorno.cli.parser import ParseError, parse_command
 from retorno.config.balance import Balance
 from retorno.core.engine import Engine
 from retorno.io.save_load import load_single_slot, save_single_slot
-from retorno.model.drones import DroneStatus
+from retorno.model.drones import DroneLocation, DroneStatus
 from retorno.model.jobs import Job, JobStatus, JobType, RiskProfile, TargetRef
 from retorno.model.os import Locale, OSState
 from retorno.model.systems import SystemState
@@ -103,16 +103,18 @@ def main():
     with patch.object(Balance, 'DRONE_BAY_DAMAGED_INTEGRITY_RISK_P', 1.0):
         assert engine._apply_drone_bay_damaged_integrity_risk(state, job, drone, 'deploy') == []
     job.risk = RiskProfile(p_fail_per_s=1.0)
-    assert engine._maybe_fail_emergency_job(state, job, 1.0) is not None
+    job.emergency_hazard_threshold = 0.0
+    assert engine._maybe_fail_emergency_job(state, job) is not None
     assert job.status == JobStatus.FAILED
     assert drone.status == DroneStatus.DEPLOYED and drone.integrity == .36
 
     # Passive repair failure still consumes scrap, but cannot damage the drone.
     drone.status = DroneStatus.DOCKED
-    support = {'charge_rate': 0.0, 'decon_rate': 0.0, 'repair_rate_mult': 1.0,
-               'repair_scrap_cost': 1, 'repair_fail_p': 1.0, 'repair_fail_hit': .1}
+    drone.location = DroneLocation('ship_sector', engine._drone_bay_sector_id(state))
+    state.ship.systems['drone_bay'].state = SystemState.NOMINAL
+    state.ship.systems['energy_distribution'].state = SystemState.NOMINAL
     state.ship.cargo_scrap = 5
-    with patch.object(engine, '_drone_bay_support_snapshot', return_value=support):
+    with patch.object(engine, '_drone_bay_repair_profile', return_value=(1.0, 1.0, 1.0, .1)):
         engine._update_drone_maintenance(state, 1.0)
         assert drone.integrity == .36 and state.ship.cargo_scrap == 4
         command(state, 'off')
@@ -140,7 +142,11 @@ def main():
     with patch.object(Balance, 'DRONE_BAY_DAMAGED_INTEGRITY_RISK_P', 1.0):
         assert engine._apply_drone_bay_damaged_integrity_risk(state, job, drone, 'deploy')
     assert drone.integrity < .9
-    engine._maybe_fail_emergency_job(state, job, 1.0)
+    normal_job = Job('J2', JobType.DEPLOY_DRONE, JobStatus.RUNNING, 1.0,
+                     owner_id=drone.drone_id, target=TargetRef('ship_sector', 'DRN-BAY'),
+                     params={'drone_id': drone.drone_id, 'emergency': True},
+                     risk=RiskProfile(p_fail_per_s=1.0), emergency_hazard_threshold=0.0)
+    engine._maybe_fail_emergency_job(state, normal_job)
     assert drone.status == DroneStatus.DISABLED
     # A stored true flag alone cannot protect a non-debug session.
     state.os.set_debug(False)

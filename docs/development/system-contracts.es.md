@@ -24,6 +24,10 @@ comportamiento actual; **aprobado** vincula el diseño aunque falte código;
   fallo. Los cambios ordinarios dentro del intervalo conservan el límite B2
   documentado. Propietario:
   [reparación pasiva de drones](../systems/drone-passive-repair.es.md).
+- **Implementado en TEMP-01B1B:** los trabajos de emergencia acumulan riesgo
+  persistente durante la ejecución efectiva; el tránsito físico corta ante
+  un fallo previsto. La fecha ordinaria del resultado conserva el límite B2.
+  Propietario: [riesgo de trabajos de emergencia](../systems/emergency-job-risk.es.md).
 - **Invariante temporal aprobado; implementación parcial:** los procesos
   físicos internos de la nave usan tiempo propio. Los procesos externos usan
   la base temporal físicamente correspondiente. El tiempo biológico deriva

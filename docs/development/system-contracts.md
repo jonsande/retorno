@@ -23,6 +23,10 @@ unimplemented, and **proposal** needs a technical decision.
   scrap, degradation and failure calibration. Mid-interval ordinary condition
   changes retain the documented B2 limit. Owner:
   [passive drone repair](../systems/drone-passive-repair.md).
+- **Implemented in TEMP-01B1B:** emergency jobs accumulate persistent hazard
+  during effective execution; physical travel cuts at a forecast failure.
+  Ordinary outcome timing still has the B2 limit. Owner:
+  [emergency job risk](../systems/emergency-job-risk.md).
 - **Approved temporal invariant; partially implemented:** internal physical
   processes of the ship use proper time. External processes use their
   physically appropriate time base. Biological time derives from proper time

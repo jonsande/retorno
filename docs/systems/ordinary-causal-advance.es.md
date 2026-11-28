@@ -102,7 +102,7 @@ consumir RNG dos veces.
 | Proceso / código | Por qué cambia con una subdivisión ingenua | Prerrequisito o aplazamiento |
 | --- | --- | --- |
 | Reparación pasiva en `_update_drone_maintenance` | En 01B0, una chatarra y posible RNG por llamada con independencia de `dt`; la sonda mostró 1 frente a 10 débitos. | **B1A implementada:** oportunidades P persistentes con cadencia provisional de 1 s; véase la [especificación](drone-passive-repair.es.md). Los cambios ordinarios dentro del intervalo aún requieren B2. |
-| Riesgo de emergencia en `_maybe_fail_emergency_job` | El código actual tira una vez con `clamp(p_fail_per_s × interval.dt_s)` al resolver; varios tramos alteran probabilidad y orden de RNG. | **B1B pendiente:** modelo acumulativo aprobado `1 − (1 − p)^t` con umbral aleatorio persistente. |
+| Riesgo de emergencia en `_maybe_fail_emergency_job` | En 01B0, una tirada con `clamp(p_fail_per_s × interval.dt_s)` al resolver cambiaba probabilidad y orden RNG entre tramos. | **B1B implementada:** [riesgo acumulativo](emergency-job-risk.es.md) y umbral persistente; la fecha del evento ordinario aún requiere B2. |
 | Carga eléctrica y efectos de trabajos | Hoy `_process_jobs` termina el trabajo antes de integrar electricidad para esa llamada. | **Imprescindible.** Integrar la carga anterior a la frontera y después cambiar estado; recalcular recarga y regulación tras el efecto. |
 | Consumo en reposo, descontaminación, exposición y edad de alertas | El mantenimiento mezcla tasas G con reparación por llamada; `_update_alert_timers` trunca cada `dt` mediante `int(dt)`. | **Imprescindible para no crear nuevos artefactos.** Extraer las tasas, mantener dominios actuales hasta migración y acumular fracciones de edad o dejar esa edad en una fase exterior explícita. |
 | Planificador narrativo y planes de recuperación | Se evalúan una vez por llamada ordinaria; pueden certificar conocimiento o usar RNG. | Una invocación por oportunidad semántica programada, nunca por nuevo tramo de trabajo. Rediseño completo aplazable si los trabajos no alteran elegibilidad; en otro caso prever o bloquear. |
@@ -155,8 +155,8 @@ guardado/recarga a mitad de trabajo y rendimiento de hibernación.
 
 1. **01B1, prerrequisito:** separar tramo continuo ordinario y fase discreta
    de frontera; conservar comportamiento sin trabajos. Inventariar funciones
-   por llamada con sondas. B1A ya aporta reparación pasiva P; B1B debe
-   implementar el riesgo acumulativo aprobado antes de subdividir en general.
+   por llamada con sondas. B1A ya aporta reparación pasiva P y B1B aporta
+   riesgo acumulativo antes de subdividir en general.
 2. **01B2, trabajos G ordinarios:** utilizar las fases existentes de trabajo,
    seleccionar cortes G de finalización/llegada, contabilizar energía antes
    de resolver, tratar ETA cero y colas y confirmar por tramo. Validar las
@@ -171,7 +171,7 @@ guardado/recarga a mitad de trabajo y rendimiento de hibernación.
    narrativa y evolución externa. Ninguna migración pertenece a 01B0.
 
 Aprobado tras 01B0: cadencia provisional de reparación pasiva P de 1 s
-(B1A), riesgo acumulativo con umbral persistente (pendiente B1B) y prioridad
+(B1A), riesgo acumulativo con umbral persistente (implementado en B1B) y prioridad
 de llegada antes de trabajo en empate exacto con revalidación (pendiente B2).
 Siguen pendientes los marcos de trabajos ambiguos, sintaxis final de
 hibernación y programación del despertar biológico. Los otros cuatro

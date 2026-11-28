@@ -143,6 +143,7 @@ class _JobInterval:
     job_keys: tuple[str, ...]
     causal: bool
     eta_before: dict[str, float] = field(default_factory=dict)
+    hazard_before: dict[str, float] = field(default_factory=dict)
     dt_s: float | None = None
     resolved: bool = False
 
@@ -1354,6 +1355,10 @@ class Engine:
                      if (job := state.jobs.jobs.get(key)) is not None
                      and job.status == JobStatus.RUNNING
                      and job.eta_s > 0)
+        jobs += tuple(TemporalLimit("job_failure", "galactic", cut, job_id=key)
+                      for key in state.jobs.active_job_ids
+                      if (job := state.jobs.jobs.get(key)) is not None
+                      if (cut := self._next_emergency_failure_s(job)) is not None and cut > 0)
         if Balance.LORE_SCHEDULER_ENABLED:
             lore_at = state.world.lore_placements.next_non_forced_eval_t
             if state.clock.t < lore_at <= state.clock.t + horizon_s:
@@ -5191,7 +5196,47 @@ class Engine:
             return "terminal", [interrupted]
         if bool(job.params.get("awaiting_auto_move_confirmation")):
             return "skip", []
+        self._ensure_emergency_hazard_threshold(state, job)
         return "run", []
+
+    @staticmethod
+    def _emergency_hazard_rate(job: Job) -> float:
+        p = max(0.0, min(1.0, job.risk.p_fail_per_s))
+        if not math.isfinite(job.risk.p_fail_per_s):
+            raise ValueError("emergency failure probability must be finite")
+        return math.inf if p == 1.0 else -math.log1p(-p)
+
+    def _ensure_emergency_hazard_threshold(self, state: GameState, job: Job) -> None:
+        if (job.params.get("emergency") and job.status == JobStatus.RUNNING
+                and job.eta_s > 0 and self._emergency_hazard_rate(job) > 0
+                and job.emergency_hazard_threshold is None):
+            # Keep the job's draw independent of the enclosing tick's endpoint.
+            # The ordinary scheduler still prepares at that endpoint until B2.
+            job.emergency_hazard_threshold = self._emergency_threshold_for_job(state, job)
+
+    @staticmethod
+    def _emergency_threshold_for_job(state: GameState, job: Job) -> float:
+        seed = f"{state.meta.rng_seed}:emergency:{job.internal_id or job.job_id}"
+        return -math.log1p(-random.Random(seed).random())
+
+    def _next_emergency_failure_s(self, job: Job) -> float | None:
+        """Read-only remaining G exposure until a running job's failure cut."""
+        if (job.status != JobStatus.RUNNING or not job.params.get("emergency")
+                or job.params.get("awaiting_auto_move_confirmation")
+                or job.eta_s <= 0 or job.emergency_hazard_threshold is None):
+            return None
+        rate = self._emergency_hazard_rate(job)
+        if rate == 0.0:
+            return None
+        remaining = job.emergency_hazard_threshold - job.emergency_hazard_accumulated
+        if remaining <= 0:
+            return 0.0
+        if rate == math.inf:
+            return 0.0
+        at = remaining / rate
+        # Compare the actual durations before any clock-resolution handling.
+        # The causal coordinator rejects positive cuts that cannot advance G.
+        return at if at <= job.eta_s else None
 
     def _begin_job_interval(self, state: GameState) -> tuple[_JobInterval, list[Event]]:
         """Activate eligible jobs at this instant, without advancing ETA or RNG.
@@ -5217,10 +5262,10 @@ class Engine:
         return _JobInterval(id(state), tuple(running), causal=True), events
 
     def _next_job_completion_s(self, state: GameState, interval: _JobInterval) -> float | None:
-        """Earliest current RUNNING ETA, including zero; no state or RNG change.
+        """Earliest current RUNNING completion or emergency failure cut.
 
-        Conditional candidate only: interruption and emergency risk may prevent
-        completion. Unrelated jobs count because they may unblock queued work.
+        Read-only conditional candidate: interruptions may prevent either
+        outcome. Unrelated jobs count because they may unblock queued work.
         """
         if interval.state_id != id(state) or interval.dt_s is not None or interval.resolved:
             raise ValueError("job interval is stale or belongs to another state")
@@ -5228,10 +5273,13 @@ class Engine:
         if any(not math.isfinite(eta) for eta in raw_etas):
             raise ValueError("job ETA must be finite")
         etas = [max(0.0, eta) for eta in raw_etas]
-        return min(etas) if etas else None
+        failures = [cut for key in interval.job_keys
+                    if (cut := self._next_emergency_failure_s(
+                        state.jobs.jobs[key])) is not None]
+        return min(etas + failures) if etas or failures else None
 
     def _advance_job_timers(self, state: GameState, interval: _JobInterval, dt: float) -> None:
-        """Debit galactic ETA only; effects and risk checks wait for resolution."""
+        """Debit G ETA and emergency exposure; effects wait for resolution."""
         if interval.state_id != id(state) or interval.dt_s is not None or interval.resolved:
             raise ValueError("job interval is stale or belongs to another state")
         if not math.isfinite(dt) or dt < 0:
@@ -5245,9 +5293,16 @@ class Engine:
         for key in interval.job_keys:
             job = state.jobs.jobs[key]
             interval.eta_before[key] = job.eta_s
+            interval.hazard_before[key] = job.emergency_hazard_accumulated
+            if job.params.get("emergency") and job.emergency_hazard_threshold is not None:
+                exposure = min(dt, max(0.0, job.eta_s))
+                rate = self._emergency_hazard_rate(job)
+                if exposure > 0 and rate > 0:
+                    job.emergency_hazard_accumulated += rate * exposure
             remaining = job.eta_s - dt
-            if (interval.causal and remaining >= 0
-                    and remaining <= 16 * math.ulp(max(1.0, state.clock.t, job.eta_s))):
+            # The causal cut may belong to another job. Only this job's own
+            # reached ETA can become zero; the absolute G ULP is not an ETA.
+            if interval.causal and dt >= job.eta_s:
                 remaining = 0.0
             job.eta_s = remaining
         interval.dt_s = dt
@@ -5284,9 +5339,15 @@ class Engine:
                 if bool(job.params.get("awaiting_auto_move_confirmation")):
                     continue
             if job.params.get("emergency"):
-                failed_event = self._maybe_fail_emergency_job(state, job, interval.dt_s)
+                failed_event = self._maybe_fail_emergency_job(state, job)
                 if failed_event:
-                    job.eta_s = interval.eta_before[job_id]
+                    rate = self._emergency_hazard_rate(job)
+                    before = interval.hazard_before[job_id]
+                    crossing = (0.0 if rate == math.inf else
+                                max(0.0, (job.emergency_hazard_threshold - before) / rate))
+                    crossing = min(crossing, interval.dt_s, max(0.0, interval.eta_before[job_id]))
+                    job.eta_s = max(0.0, interval.eta_before[job_id] - crossing)
+                    job.emergency_hazard_accumulated = job.emergency_hazard_threshold
                     events.append(failed_event)
                     completed.append(job_id)
                     continue
@@ -9293,12 +9354,16 @@ class Engine:
             if system.service:
                 system.service.is_running = False
 
-    def _maybe_fail_emergency_job(self, state: GameState, job: Job, dt: float) -> Event | None:
-        p_fail = self._clamp(job.risk.p_fail_per_s * dt)
-        if p_fail <= 0:
+    def _maybe_fail_emergency_job(self, state: GameState, job: Job) -> Event | None:
+        if job.status != JobStatus.RUNNING:
             return None
-        rng = self._job_rng(state, job)
-        if rng.random() >= p_fail:
+        threshold = job.emergency_hazard_threshold
+        if threshold is None:
+            return None
+        if (self._emergency_hazard_rate(job) != math.inf
+                and job.emergency_hazard_accumulated
+                < threshold - 16 * math.ulp(max(
+                    threshold, job.emergency_hazard_accumulated))):
             return None
 
         job.status = JobStatus.FAILED

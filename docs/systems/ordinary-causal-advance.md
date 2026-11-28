@@ -97,7 +97,7 @@ or time. Terminal jobs cannot debit fuel, material or RNG twice.
 | Process / code | Why naive subdivision changes behavior | Prerequisite or deferral |
 | --- | --- | --- |
 | Passive bay repair in `_update_drone_maintenance` | At 01B0, one scrap and possibly one RNG draw per call, regardless of `dt`; the probe showed 1 versus 10 debits. | **B1A implemented:** persistent P-time opportunities at provisional 1 s cadence; see the [repair specification](drone-passive-repair.md). Mid-interval ordinary condition changes still need B2. |
-| Emergency job risk in `_maybe_fail_emergency_job` | Current code draws once with `clamp(p_fail_per_s × interval.dt_s)` at resolution; repeated slices alter probability and RNG order. | **B1B pending:** approved cumulative `1 − (1 − p)^t` model with persistent random threshold. |
+| Emergency job risk in `_maybe_fail_emergency_job` | At 01B0, one draw with `clamp(p_fail_per_s × interval.dt_s)` at resolution changed probability and RNG order across slices. | **B1B implemented:** [cumulative hazard](emergency-job-risk.md) and persistent threshold; ordinary event timing still requires B2. |
 | Electrical load and job effects | `_process_jobs` currently finishes a job before integrating any electricity for that call. | **Required.** Integrate pre-boundary load first, then mutate job status; recalculate charging and regulation after the effect. |
 | Drone idle drain, decontamination, exposure, alert age | Upkeep mixes continuous G rates with per-call repair; `_update_alert_timers` truncates each `dt` with `int(dt)`. | **Required to avoid new chunk artifacts.** Extract duration-based parts, preserve current domains pending migration, and accumulate fractional alert age or leave alert ageing at an explicitly documented outer-call stage. |
 | Lore scheduler and recovery plans | Evaluated once per ordinary call; evaluations can certify world knowledge or use RNG. | Keep one invocation per scheduled semantic opportunity, never once per new job slice. Full lore-domain redesign may be deferred if no job transition changes its eligibility; otherwise forecast or block the dependent case. |
@@ -148,8 +148,8 @@ hibernation throughput.
 
 1. **01B1, prerequisite:** extract a continuous ordinary leg and a discrete
    endpoint stage; preserve job-free behavior. Inventory call-driven hooks
-   with regression probes. B1A has supplied P-timed passive repair; B1B must
-   implement the approved cumulative emergency risk before general slicing.
+   with regression probes. B1A supplied P-timed passive repair and B1B
+   supplied cumulative emergency risk before general slicing.
 2. **01B2, ordinary G jobs:** use the existing job interval phases, select
    G completion/arrival cuts, account power before resolution, handle zero
    ETA and queues, and commit per leg. Validate the five baseline probes,
@@ -164,7 +164,7 @@ hibernation throughput.
    of 01B0.
 
 Approved after 01B0: provisional 1 s P passive-repair cadence (B1A),
-cumulative emergency risk with persistent threshold (pending B1B), and
+cumulative emergency risk with persistent threshold (implemented B1B), and
 arrival-before-job exact-tie priority with revalidation (pending B2).
 Still pending: execution frames for ambiguous job types, final hibernation
 syntax and biological wake scheduling. Four other 01B0 probe defects remain

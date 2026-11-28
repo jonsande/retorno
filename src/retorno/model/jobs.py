@@ -89,6 +89,8 @@ class Job:
     power_draw_kw: float = 0.0
     internal_id: str | None = None
     terminal_seq: int | None = None
+    emergency_hazard_threshold: float | None = None
+    emergency_hazard_accumulated: float = 0.0
 
     def __post_init__(self) -> None:
         if self.internal_id is None:
