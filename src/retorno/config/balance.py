@@ -379,6 +379,8 @@ class Balance:
     HIBERNATE_WAKE_ENV_RAD_THRESHOLD_RAD_PER_S = RAD_LEVEL_ENV_HIGH
     # Repair efficiency per scrap spent.
     DRONE_REPAIR_INTEGRITY_PER_SCRAP = 0.05
+    # Effective bay operating time between passive-repair opportunities.
+    DRONE_PASSIVE_REPAIR_INTERVAL_PROPER_S = 1.0
     # Thresholds for alerts and action gating.
     DRONE_LOW_BATTERY_THRESHOLD = 0.15
     DRONE_MIN_BATTERY_FOR_TASK = 0.10

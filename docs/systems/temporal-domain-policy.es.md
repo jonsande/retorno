@@ -1,7 +1,7 @@
 # Decisiones sobre dominios temporales (TEMP-01B0)
 
 Versión inglesa: [temporal-domain-policy.md](temporal-domain-policy.md).
-Son **reglas de diseño aprobadas, no una declaración de implementación**.
+Son **reglas de diseño aprobadas; cada una indica su estado de implementación**.
 La [auditoría](temporal-bases-audit.es.md) registra las desviaciones actuales
 y el [diseño causal ordinario](ordinary-causal-advance.es.md) propone el
 prerrequisito de integración de trabajos. El tiempo galáctico `G` es un
@@ -20,11 +20,12 @@ evento registra historia, pero no fija el dominio de duración de su causa.
    estado del personaje. El envejecimiento biológico es una magnitud aparte,
    derivada de P y del estado fisiológico; no sustituye silenciosamente un
    temporizador del equipo.
-3. **Reparación pasiva de drones.** La bahía requiere oportunidades de
-   reparación temporizadas en P y progreso persistente. El número de llamadas
-   al integrador no debe determinar reparaciones, débito de chatarra ni
-   tiradas de RNG. La cadencia y calibración numérica aún requieren propuesta
-   y aprobación.
+3. **Reparación pasiva de drones — implementada en B1A.** La bahía usa
+   oportunidades temporizadas en P y progreso persistente. La cadencia
+   provisional es una oportunidad por segundo propio efectivo de la nave.
+   El número de llamadas no determina reparación, chatarra ni RNG bajo
+   condiciones operativas estables. La [especificación de reparación](drone-passive-repair.es.md)
+   explica el límite ordinario si cambian condiciones dentro del intervalo.
 4. **Marco exterior estacionario.** Nodos y fuentes estacionarios comparten
    su tiempo local con G en esta aproximación. La relatividad gravitatoria y
    el movimiento orbital quedan fuera de este trabajo.
@@ -44,7 +45,13 @@ evento registra historia, pero no fija el dominio de duración de su causa.
    comando. Se conserva por ahora el comportamiento sin opción. La sintaxis
    final y el despertar programado por tiempo biológico requieren diseño y
    aprobación posteriores.
+9. **Riesgo de trabajos de emergencia — aprobado, pendiente de B1B.** El
+   riesgo es continuo y acumulativo: `P(fallo,t) = 1 − (1 − p)^t`, con umbral
+   aleatorio persistente. B1A no cambia la implementación actual del riesgo.
+10. **Empate exacto llegada/trabajo — aprobado, pendiente de B2.** Resolver
+    la llegada antes que el trabajo simultáneo y después revalidar el trabajo
+    contra el estado tras la llegada.
 
-Ninguna de estas decisiones autoriza TEMP-01C/D/E/F ni cambia la simulación
-actual. Las fases posteriores que añadan progreso o relojes persistentes
-deberán conservar la fidelidad de guardado de la versión vigente.
+Salvo la reparación pasiva B1A, estas decisiones no han cambiado la
+simulación. No autorizan TEMP-01C/D/E/F. Toda fase que añada progreso o
+relojes persistentes debe conservar la fidelidad de guardado vigente.

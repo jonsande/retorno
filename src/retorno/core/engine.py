@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import random
+import heapq
 import hashlib
 import pickle
+import random
 from copy import deepcopy
 from dataclasses import fields, replace
 from typing import Iterable
@@ -144,6 +145,16 @@ class _JobInterval:
     eta_before: dict[str, float] = field(default_factory=dict)
     dt_s: float | None = None
     resolved: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _PassiveRepairContext:
+    rate_mult: float
+    scrap_cost: int
+    fail_p: float
+    fail_hit: float
+    scrap: int
+    candidates: tuple[tuple[str, float, float], ...]
 
 
 class Engine:
@@ -1381,6 +1392,7 @@ class Engine:
         state.ship.power.p_gen_kw = self._compute_p_gen(state)
         instant_events.extend(self._integrate_power_interval(state, 0.0))
         instant_events.extend(retry_radio_opportunities(state))
+        repair_start = self._passive_repair_context(state)
         physical = state.ship.physical_transit
         assert physical is not None
         if physical.pending_transition is not None:
@@ -1633,7 +1645,8 @@ class Engine:
             # Productive drone exposure and maintenance use galactic seconds.
             # The physical radiation integral supplies the whole spatial dose.
             self._apply_radiation(staged, dt, exposure.environmental_galactic_rad / dt)
-            self._update_drone_maintenance(staged, dt)
+            self._update_drone_maintenance(
+                staged, dt, repair_proper_dt=proper_dt, repair_start=repair_start)
             events.extend(self._update_drone_radiation_level_alerts(staged))
             events.extend(self._update_drone_battery_alerts(staged))
         for key, system in staged.ship.systems.items():
@@ -1716,6 +1729,8 @@ class Engine:
     def _tick_interval(self, state: GameState, dt: float) -> list[Event]:
         if dt <= 0:
             return []
+
+        repair_start = self._passive_repair_context(state)
 
         # Integrate clocks from the initial transit state, before arrival changes it.
         # Electricity and ordinary ship wear use proper time; other consumers
@@ -1834,7 +1849,8 @@ class Engine:
             self._apply_hull_degradation(state, electrical_dt, env_rad)
             events.extend(self._apply_degradation(state, electrical_dt, power_quality, brownout_sustained, internal_rad))
         self._apply_radiation(state, dt, env_rad)
-        self._update_drone_maintenance(state, dt)
+        self._update_drone_maintenance(
+            state, dt, repair_proper_dt=dt_ship, repair_start=repair_start)
         events.extend(self._update_drone_radiation_level_alerts(state))
         events.extend(self._update_drone_battery_alerts(state))
 
@@ -7185,7 +7201,105 @@ class Engine:
                 continue
             drone.dose_rad += env_rad * drone.shield_factor * dt
 
-    def _update_drone_maintenance(self, state: GameState, dt: float) -> None:
+    def _passive_repair_context(self, state: GameState) -> _PassiveRepairContext:
+        """Capture conditions that must hold throughout a repair interval."""
+        distribution = state.ship.systems.get("energy_distribution")
+        distribution_offline = bool(
+            not state.os.god_active and distribution and distribution.state == SystemState.OFFLINE)
+        rate, scrap_mult, fail_p, fail_hit = self._drone_bay_repair_profile(state)
+        if distribution_offline:
+            rate = 0.0
+        cost = max(1, int(round(scrap_mult))) if rate > 0.0 else 0
+        candidates: list[tuple[str, float, float]] = []
+        if rate > 0.0 and state.ship.cargo_scrap >= cost:
+            bay_id = self._drone_bay_sector_id(state)
+            for drone_id in sorted(state.ship.drones):
+                drone = state.ship.drones[drone_id]
+                if (drone.status != DroneStatus.DOCKED
+                        or drone.location.kind != "ship_sector"
+                        or canonical_ship_sector_id(drone.location.id) != bay_id):
+                    continue
+                maximum = self._drone_profile(state, drone).integrity_max_effective
+                if drone.integrity < maximum:
+                    candidates.append((drone_id, drone.integrity, maximum))
+        return _PassiveRepairContext(rate, cost, fail_p, fail_hit,
+                                     state.ship.cargo_scrap, tuple(candidates))
+
+    def _advance_passive_drone_repair(
+        self, state: GameState, proper_dt: float,
+        start: _PassiveRepairContext,
+    ) -> None:
+        """Resolve only due P-time opportunities, ordered by time then ID."""
+        if not math.isfinite(proper_dt) or proper_dt < 0.0:
+            raise ValueError("passive repair proper time must be finite and nonnegative")
+        if proper_dt == 0.0 or not start.candidates:
+            return
+        end = self._passive_repair_context(state)
+        if ((start.rate_mult, start.scrap_cost, start.fail_p, start.fail_hit, start.scrap)
+                != (end.rate_mult, end.scrap_cost, end.fail_p, end.fail_hit, end.scrap)):
+            # Ordinary jobs and regulation have no common causal cuts yet.
+            # Never credit the whole interval under conditions reached later.
+            return
+        end_candidates = {key: (integrity, maximum)
+                          for key, integrity, maximum in end.candidates}
+        cadence = Balance.DRONE_PASSIVE_REPAIR_INTERVAL_PROPER_S
+        if not math.isfinite(cadence) or cadence <= 0.0:
+            raise ValueError("passive repair cadence must be finite and positive")
+        tolerance = 16 * math.ulp(max(1.0, cadence))
+        queue: list[tuple[float, str]] = []
+        progress_before: dict[str, float] = {}
+        maximum_by_id: dict[str, float] = {}
+        attempts: dict[str, int] = {}
+        for drone_id, integrity, maximum in start.candidates:
+            if end_candidates.get(drone_id) != (integrity, maximum):
+                continue
+            progress = state.ship.drones[drone_id].passive_repair_progress_s
+            if not math.isfinite(progress) or progress < 0.0 or progress >= cadence:
+                raise ValueError("passive repair progress is outside cadence")
+            progress_before[drone_id] = progress
+            maximum_by_id[drone_id] = maximum
+            attempts[drone_id] = 0
+            heapq.heappush(queue, (cadence - progress, drone_id))
+        exhausted_at: float | None = None
+        while queue and queue[0][0] <= proper_dt + tolerance:
+            when, drone_id = heapq.heappop(queue)
+            drone = state.ship.drones[drone_id]
+            if drone.integrity >= maximum_by_id[drone_id]:
+                continue
+            if state.ship.cargo_scrap < start.scrap_cost:
+                exhausted_at = when
+                break
+            state.ship.cargo_scrap -= start.scrap_cost
+            state.ship.manifest_dirty = True
+            attempts[drone_id] += 1
+            if start.fail_p > 0.0 and self._rng(state).random() < start.fail_p:
+                if not state.os.god_active:
+                    drone.integrity = max(0.0, drone.integrity - start.fail_hit)
+            else:
+                gain = Balance.DRONE_REPAIR_INTEGRITY_PER_SCRAP * start.rate_mult
+                drone.integrity = min(maximum_by_id[drone_id], drone.integrity + gain)
+            if drone.integrity < maximum_by_id[drone_id]:
+                heapq.heappush(queue, (when + cadence, drone_id))
+            if state.ship.cargo_scrap < start.scrap_cost:
+                exhausted_at = when
+                break
+        elapsed = min(proper_dt, exhausted_at) if exhausted_at is not None else proper_dt
+        for drone_id, progress in progress_before.items():
+            drone = state.ship.drones[drone_id]
+            if drone.integrity >= maximum_by_id[drone_id]:
+                drone.passive_repair_progress_s = 0.0
+                continue
+            remaining = progress + elapsed - attempts[drone_id] * cadence
+            # A simultaneous opportunity that lost the last scrap is not banked.
+            drone.passive_repair_progress_s = (
+                0.0 if remaining >= cadence - tolerance
+                else max(0.0, remaining))
+
+    def _update_drone_maintenance(
+        self, state: GameState, dt: float, *,
+        repair_proper_dt: float | None = None,
+        repair_start: _PassiveRepairContext | None = None,
+    ) -> None:
         for drone in state.ship.drones.values():
             if drone.status == DroneStatus.DEPLOYED:
                 self._drain_drone_battery(state, drone, Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S * dt)
@@ -7197,29 +7311,13 @@ class Engine:
                 )
         support = self._drone_bay_support_snapshot(state)
         decon_rate = float(support["decon_rate"])
-        repair_rate_mult = float(support["repair_rate_mult"])
-        repair_scrap_cost = int(support["repair_scrap_cost"])
-        repair_fail_p = float(support["repair_fail_p"])
-        repair_fail_hit = float(support["repair_fail_hit"])
         for drone in state.ship.drones.values():
             if drone.status == DroneStatus.DOCKED:
-                profile = self._drone_profile(state, drone)
                 if decon_rate > 0.0:
                     drone.dose_rad = max(0.0, drone.dose_rad - decon_rate * dt)
-                # passive bay repair profile depends on drone_bay state
-                if drone.integrity < profile.integrity_max_effective:
-                    if repair_rate_mult <= 0.0:
-                        continue
-                    if state.ship.cargo_scrap < repair_scrap_cost:
-                        continue
-                    state.ship.cargo_scrap = max(0, state.ship.cargo_scrap - repair_scrap_cost)
-                    state.ship.manifest_dirty = True
-                    if repair_fail_p > 0.0 and self._rng(state).random() < repair_fail_p:
-                        if not state.os.god_active:
-                            drone.integrity = max(0.0, drone.integrity - repair_fail_hit)
-                        continue
-                    repair_gain = Balance.DRONE_REPAIR_INTEGRITY_PER_SCRAP * repair_rate_mult
-                    drone.integrity = min(profile.integrity_max_effective, drone.integrity + repair_gain)
+        self._advance_passive_drone_repair(
+            state, dt if repair_proper_dt is None else repair_proper_dt,
+            repair_start if repair_start is not None else self._passive_repair_context(state))
 
     def _update_drone_battery_alerts(self, state: GameState, drone_id: str | None = None) -> list[Event]:
         events: list[Event] = []

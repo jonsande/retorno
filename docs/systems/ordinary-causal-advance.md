@@ -1,8 +1,9 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **diagnosis and proposal only**. No engine, Balance, save, or production
-time rule changed. This design addresses the [TEMP-01B blocker](temporal-bases-audit.md)
+Status: **01B0 diagnosis and proposal; B1A repair prerequisite now implemented**.
+The baseline table below records 01B0 observations before B1A. This design
+addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
 [approved domain policy](temporal-domain-policy.md) is not yet implemented.
 
@@ -29,7 +30,8 @@ the following values were observed in this checkout:
 | J1 ETA 2 s, same-owner queued J2 ETA 4 s | J1 at G+10; J2 still queued | J1 at G+2; J2 at G+6 | Queue activation and productive output depend on tick size. |
 | Docked D1, integrity 0, 100 scrap | Integrity 0.05; scrap 99 | Integrity 0.50; scrap 90 | Passive repair charges and repairs once per `_update_drone_maintenance` call, not per elapsed time. |
 
-These are baseline defects, not expected assertions for the future scheduler.
+These were 01B0 baseline defects, not expected assertions for the future scheduler.
+The passive-repair row is fixed by B1A; the other four remain open.
 The probe is deliberately outside automatic pytest collection. It records
 event order, ETAs, energy, scrap and integrity so a later phase can compare
 against the corrected behavior without adding a failing test to the general
@@ -75,7 +77,7 @@ The existing job primitives supply most *discrete* mechanics:
 4. At the endpoint, settle continuous threshold effects, then the legacy
    arrival transition if selected, then resolve due/interrupted jobs in
    stable active-job order. This preserves the current arrival-before-job
-   priority for an *exact* tie; it is a proposed policy for directed tests.
+   priority for an *exact* tie; this policy is now approved for B2.
    A job strictly before arrival resolves before it. Record events with the
    endpoint G timestamp and recompute power/eligibility for the next leg.
 5. Activate newly unblocked queued jobs and drain any resulting zero-ETA
@@ -94,8 +96,8 @@ or time. Terminal jobs cannot debit fuel, material or RNG twice.
 
 | Process / code | Why naive subdivision changes behavior | Prerequisite or deferral |
 | --- | --- | --- |
-| Passive bay repair in `_update_drone_maintenance` | One scrap and possibly one RNG draw per call, regardless of `dt`; the probe shows 1 versus 10 debits. | **Required before general ordinary slicing with drones.** Separate continuous upkeep from discrete repair; use persistent P-timed opportunities. Cadence/calibration require approval. |
-| Emergency job risk in `_maybe_fail_emergency_job` | One draw with `clamp(p_fail_per_s × interval.dt_s)` at resolution; repeated slices alter probability and RNG order. | **Required for emergency jobs.** Define a compositional risk/one-opportunity policy and persist the necessary state; do not silently replace the approved probability rule. |
+| Passive bay repair in `_update_drone_maintenance` | At 01B0, one scrap and possibly one RNG draw per call, regardless of `dt`; the probe showed 1 versus 10 debits. | **B1A implemented:** persistent P-time opportunities at provisional 1 s cadence; see the [repair specification](drone-passive-repair.md). Mid-interval ordinary condition changes still need B2. |
+| Emergency job risk in `_maybe_fail_emergency_job` | Current code draws once with `clamp(p_fail_per_s × interval.dt_s)` at resolution; repeated slices alter probability and RNG order. | **B1B pending:** approved cumulative `1 − (1 − p)^t` model with persistent random threshold. |
 | Electrical load and job effects | `_process_jobs` currently finishes a job before integrating any electricity for that call. | **Required.** Integrate pre-boundary load first, then mutate job status; recalculate charging and regulation after the effect. |
 | Drone idle drain, decontamination, exposure, alert age | Upkeep mixes continuous G rates with per-call repair; `_update_alert_timers` truncates each `dt` with `int(dt)`. | **Required to avoid new chunk artifacts.** Extract duration-based parts, preserve current domains pending migration, and accumulate fractional alert age or leave alert ageing at an explicitly documented outer-call stage. |
 | Lore scheduler and recovery plans | Evaluated once per ordinary call; evaluations can certify world knowledge or use RNG. | Keep one invocation per scheduled semantic opportunity, never once per new job slice. Full lore-domain redesign may be deferred if no job transition changes its eligibility; otherwise forecast or block the dependent case. |
@@ -146,8 +148,8 @@ hibernation throughput.
 
 1. **01B1, prerequisite:** extract a continuous ordinary leg and a discrete
    endpoint stage; preserve job-free behavior. Inventory call-driven hooks
-   with regression probes. Obtain the passive-repair cadence and emergency
-   risk decisions before making those cases generally causal.
+   with regression probes. B1A has supplied P-timed passive repair; B1B must
+   implement the approved cumulative emergency risk before general slicing.
 2. **01B2, ordinary G jobs:** use the existing job interval phases, select
    G completion/arrival cuts, account power before resolution, handle zero
    ETA and queues, and commit per leg. Validate the five baseline probes,
@@ -161,7 +163,9 @@ hibernation throughput.
    narrative and external-evolution validation. No such migration is part
    of 01B0.
 
-Pending approvals: passive-repair opportunity cadence/calibration; emergency
-risk semantics across cuts; exact simultaneous arrival/job priority if the
-proposed historical tie order is rejected; execution-frame assignments for
-ambiguous job types; final hibernation syntax and biological wake scheduling.
+Approved after 01B0: provisional 1 s P passive-repair cadence (B1A),
+cumulative emergency risk with persistent threshold (pending B1B), and
+arrival-before-job exact-tie priority with revalidation (pending B2).
+Still pending: execution frames for ambiguous job types, final hibernation
+syntax and biological wake scheduling. Four other 01B0 probe defects remain
+pending B2.

@@ -1,8 +1,8 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **solo diagnóstico y propuesta**. No se cambiaron motor, Balance,
-partidas ni reglas temporales productivas. Este diseño aborda el
+Estado: **diagnóstico y propuesta 01B0; prerrequisito de reparación B1A ya implementado**.
+La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
 todavía no está implementada.
@@ -30,8 +30,9 @@ de admisión. Emite JSON. En esta versión se observaron estos valores:
 | J1 ETA 2 s y J2 del mismo propietario en cola con ETA 4 s | J1 en G+10; J2 sigue en cola | J1 en G+2; J2 en G+6 | Activación y resultado dependen del tamaño del tick. |
 | D1 acoplado, integridad 0, 100 de chatarra | Integridad 0,05; chatarra 99 | Integridad 0,50; chatarra 90 | La reparación pasiva cobra y repara una vez por llamada a `_update_drone_maintenance`, no según tiempo transcurrido. |
 
-Son defectos del estado actual, no aserciones esperadas del futuro
-planificador. La sonda queda fuera de la recogida automática de pytest.
+Eran defectos de la base 01B0, no aserciones esperadas del futuro
+planificador. B1A corrigió la fila de reparación pasiva; quedan las otras
+cuatro. La sonda queda fuera de la recogida automática de pytest.
 Registra orden de eventos, ETA, energía, chatarra e integridad para comparar
 la corrección posterior sin dejar pruebas fallidas en la suite general.
 TEMP-01B0 no ejecutó suite general ni benchmarks.
@@ -80,7 +81,7 @@ Las funciones de trabajos existentes aportan casi toda la mecánica
 4. En el extremo, resolver umbrales continuos y después la llegada legacy
    si fue seleccionada; luego resolver trabajos vencidos o interrumpidos en
    orden estable. Se conserva así la prioridad actual llegada-antes-trabajo
-   en un *empate exacto*, como política propuesta para pruebas dirigidas.
+   en un *empate exacto*; esta política ya está aprobada para B2.
    Un trabajo estrictamente anterior a la llegada se resuelve antes.
    Registrar eventos con la fecha G del extremo y recalcular potencia y
    elegibilidad para el tramo siguiente.
@@ -100,8 +101,8 @@ consumir RNG dos veces.
 
 | Proceso / código | Por qué cambia con una subdivisión ingenua | Prerrequisito o aplazamiento |
 | --- | --- | --- |
-| Reparación pasiva en `_update_drone_maintenance` | Una chatarra y posible tirada de RNG por llamada, con independencia de `dt`; la sonda muestra 1 frente a 10 débitos. | **Imprescindible antes de subdividir en general con drones.** Separar mantenimiento continuo de reparación discreta y usar oportunidades P con progreso persistente. Cadencia/calibración requieren aprobación. |
-| Riesgo de emergencia en `_maybe_fail_emergency_job` | Una tirada con `clamp(p_fail_per_s × interval.dt_s)` al resolver; varios tramos alteran probabilidad y orden de RNG. | **Imprescindible para trabajos de emergencia.** Definir riesgo componible u oportunidad única y persistir lo necesario; no sustituir silenciosamente la regla aprobada. |
+| Reparación pasiva en `_update_drone_maintenance` | En 01B0, una chatarra y posible RNG por llamada con independencia de `dt`; la sonda mostró 1 frente a 10 débitos. | **B1A implementada:** oportunidades P persistentes con cadencia provisional de 1 s; véase la [especificación](drone-passive-repair.es.md). Los cambios ordinarios dentro del intervalo aún requieren B2. |
+| Riesgo de emergencia en `_maybe_fail_emergency_job` | El código actual tira una vez con `clamp(p_fail_per_s × interval.dt_s)` al resolver; varios tramos alteran probabilidad y orden de RNG. | **B1B pendiente:** modelo acumulativo aprobado `1 − (1 − p)^t` con umbral aleatorio persistente. |
 | Carga eléctrica y efectos de trabajos | Hoy `_process_jobs` termina el trabajo antes de integrar electricidad para esa llamada. | **Imprescindible.** Integrar la carga anterior a la frontera y después cambiar estado; recalcular recarga y regulación tras el efecto. |
 | Consumo en reposo, descontaminación, exposición y edad de alertas | El mantenimiento mezcla tasas G con reparación por llamada; `_update_alert_timers` trunca cada `dt` mediante `int(dt)`. | **Imprescindible para no crear nuevos artefactos.** Extraer las tasas, mantener dominios actuales hasta migración y acumular fracciones de edad o dejar esa edad en una fase exterior explícita. |
 | Planificador narrativo y planes de recuperación | Se evalúan una vez por llamada ordinaria; pueden certificar conocimiento o usar RNG. | Una invocación por oportunidad semántica programada, nunca por nuevo tramo de trabajo. Rediseño completo aplazable si los trabajos no alteran elegibilidad; en otro caso prever o bloquear. |
@@ -154,8 +155,8 @@ guardado/recarga a mitad de trabajo y rendimiento de hibernación.
 
 1. **01B1, prerrequisito:** separar tramo continuo ordinario y fase discreta
    de frontera; conservar comportamiento sin trabajos. Inventariar funciones
-   por llamada con sondas. Aprobar cadencia de reparación pasiva y semántica
-   de riesgo de emergencia antes de habilitar causalidad general en esos casos.
+   por llamada con sondas. B1A ya aporta reparación pasiva P; B1B debe
+   implementar el riesgo acumulativo aprobado antes de subdividir en general.
 2. **01B2, trabajos G ordinarios:** utilizar las fases existentes de trabajo,
    seleccionar cortes G de finalización/llegada, contabilizar energía antes
    de resolver, tratar ETA cero y colas y confirmar por tramo. Validar las
@@ -169,8 +170,9 @@ guardado/recarga a mitad de trabajo y rendimiento de hibernación.
    por dependencias, con validación separada de radio, drones, supervivencia,
    narrativa y evolución externa. Ninguna migración pertenece a 01B0.
 
-Decisiones pendientes: cadencia/calibración de oportunidades de reparación
-pasiva; semántica del riesgo de emergencia entre cortes; prioridad exacta
-llegada/trabajo simultáneos si se rechaza el empate histórico propuesto;
-marco de ejecución para trabajos ambiguos; sintaxis final de hibernación y
-programación del despertar biológico.
+Aprobado tras 01B0: cadencia provisional de reparación pasiva P de 1 s
+(B1A), riesgo acumulativo con umbral persistente (pendiente B1B) y prioridad
+de llegada antes de trabajo en empate exacto con revalidación (pendiente B2).
+Siguen pendientes los marcos de trabajos ambiguos, sintaxis final de
+hibernación y programación del despertar biológico. Los otros cuatro
+defectos de la sonda 01B0 permanecen pendientes de B2.

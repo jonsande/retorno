@@ -18,6 +18,11 @@ unimplemented, and **proposal** needs a technical decision.
 - **Implemented:** drone charging draws variable power and accounted energy
   in proper seconds, with reserve use gated by SoC. Owner:
   [drone charging](../systems/drone-charging.md).
+- **Implemented in TEMP-01B1A:** passive repair opportunities for physically
+  docked bay drones use persisted ship-proper progress and the existing
+  scrap, degradation and failure calibration. Mid-interval ordinary condition
+  changes retain the documented B2 limit. Owner:
+  [passive drone repair](../systems/drone-passive-repair.md).
 - **Approved temporal invariant; partially implemented:** internal physical
   processes of the ship use proper time. External processes use their
   physically appropriate time base. Biological time derives from proper time

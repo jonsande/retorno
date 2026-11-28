@@ -63,6 +63,7 @@ class DroneState:
 
     cargo: Inventory = field(default_factory=Inventory)
     tools: list[str] = field(default_factory=list)
+    passive_repair_progress_s: float = 0.0
 
     def __setstate__(self, state) -> None:
         """Backward-compatible unpickle for slot additions."""

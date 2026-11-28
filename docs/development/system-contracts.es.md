@@ -18,6 +18,12 @@ comportamiento actual; **aprobado** vincula el diseño aunque falte código;
 - **Implementado:** la recarga de drones consume potencia variable y energía
   contabilizada en segundos propios, con reserva condicionada por SoC.
   Propietario: [recarga de drones](../systems/drone-charging.es.md).
+- **Implementado en TEMP-01B1A:** las oportunidades de reparación pasiva de
+  drones acoplados físicamente en bahía usan progreso persistente en tiempo
+  propio de la nave y la calibración existente de chatarra, degradación y
+  fallo. Los cambios ordinarios dentro del intervalo conservan el límite B2
+  documentado. Propietario:
+  [reparación pasiva de drones](../systems/drone-passive-repair.es.md).
 - **Invariante temporal aprobado; implementación parcial:** los procesos
   físicos internos de la nave usan tiempo propio. Los procesos externos usan
   la base temporal físicamente correspondiente. El tiempo biológico deriva

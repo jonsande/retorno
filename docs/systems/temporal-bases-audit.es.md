@@ -234,5 +234,12 @@ físico. Ese prerrequisito no incluye relojes externos ni migraciones productiva
 del avance ordinario](ordinary-causal-advance.es.md) estudia la modificación
 arquitectónica autorizada sin implementarla. Las [decisiones aprobadas sobre
 dominios temporales](temporal-domain-policy.es.md) concretan drones,
-supervivencia, radio, nodos remotos, narrativa e hibernación; siguen sin
-implementarse.
+supervivencia, radio, nodos remotos, narrativa e hibernación; su estado de
+implementación consta allí y a continuación.
+
+**Continuación TEMP-01B1A:** La [reparación pasiva de drones](drone-passive-repair.es.md)
+ya usa oportunidades persistentes en tiempo P con cadencia provisional de un
+segundo. Siguen pendientes los defectos ordinarios de trabajos, llegada,
+electricidad y cola, así como riesgo B1B y subdivisión B2. Las decisiones
+aprobadas sobre riesgo acumulativo y empate llegada/trabajo constan en la
+[política de dominios](temporal-domain-policy.es.md).

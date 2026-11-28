@@ -1,7 +1,7 @@
 # Temporal domain decisions (TEMP-01B0)
 
 Spanish counterpart: [temporal-domain-policy.es.md](temporal-domain-policy.es.md).
-These are **approved design rules, not a claim of implementation**. The
+These are **approved design rules; implementation status is stated per rule**. The
 [audit](temporal-bases-audit.md) records current deviations, and the
 [ordinary causal design](ordinary-causal-advance.md) proposes the prerequisite
 job integration. Galactic time `G` is a chosen coordinate frame; ship proper
@@ -17,10 +17,12 @@ timestamp records history and does not set the duration domain of its cause.
    environmental processes use P. Physiological harm depends on exposure and
    character state. Biological ageing is a separate quantity, derived from P
    and physiological state; it must not silently replace an equipment timer.
-3. **Passive drone repair.** Bay repairs require timed opportunities in P and
-   persisted progress. The number of integrator calls must not determine
-   repairs, scrap debit or RNG draws. Opportunity cadence and numerical
-   calibration still require a proposal and approval.
+3. **Passive drone repair — implemented in B1A.** Bay repairs use timed
+   opportunities in P and persisted progress. The provisional cadence is
+   one opportunity per effective ship-proper second. The number of integrator
+   calls does not determine repairs, scrap debit or RNG draws under stable
+   operating conditions. See the [repair specification](drone-passive-repair.md)
+   for the ordinary-integrator limit when conditions change mid-interval.
 4. **Stationary external frame.** Stationary nodes and sources share their
    local time with G in this approximation. Gravitational relativity and
    orbital motion are outside this work.
@@ -39,7 +41,13 @@ timestamp records history and does not set the duration domain of its cause.
    `until_arrival` are illustrative syntax, not a finalized command design.
    Keep the existing unqualified command behavior for now. Final syntax and
    biological wake scheduling need later design and approval.
+9. **Emergency-job risk — approved, pending B1B.** Risk is continuous and
+   cumulative: `P(failure,t) = 1 − (1 − p)^t`, with a persistent random
+   threshold. B1A does not change the current job-risk implementation.
+10. **Exact arrival/job tie — approved, pending B2.** Resolve arrival before
+    the simultaneous job, then revalidate the job against the arrived state.
 
-None of these decisions authorizes TEMP-01C/D/E/F or changes the present
-simulation. Current-version save fidelity remains required when a later
-phase introduces persistent progress or clocks.
+Apart from B1A's passive repair, these decisions have not changed the
+simulation. They do not authorize TEMP-01C/D/E/F. Current-version save
+fidelity remains required whenever a phase introduces persistent progress or
+clocks.

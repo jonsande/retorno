@@ -227,4 +227,11 @@ to that prerequisite.
 incremental design](ordinary-causal-advance.md) studies the authorized
 architectural change without implementing it. The [approved temporal-domain
 decisions](temporal-domain-policy.md) clarify drones, survival, radio,
-remote nodes, narrative and hibernation; they remain unimplemented.
+remote nodes, narrative and hibernation; their implementation status is
+tracked there and below.
+
+**TEMP-01B1A follow-up:** [Passive drone repair](drone-passive-repair.md)
+now uses persisted P-time opportunities with a provisional one-second cadence.
+The ordinary causal job/arrival/electricity/queue defects remain; B1B risk
+and B2 ordinary slicing are pending. The approved cumulative-risk and exact
+arrival/job tie decisions are recorded in the [domain policy](temporal-domain-policy.md).
