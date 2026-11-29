@@ -1732,11 +1732,28 @@ class Engine:
             raise
 
     def _tick_interval(self, state: GameState, dt: float) -> list[Event]:
+        """Historical ordinary call order; B2 will select and commit causal legs."""
         if dt <= 0:
             return []
-
         repair_start = self._passive_repair_context(state)
+        moving_dt, moving_dt_ship, dt_ship = self._advance_ordinary_clocks(state, dt)
+        events: list[Event] = []
+        integrated_transit_power, transit_wear_sample = (
+            self._integrate_ordinary_pre_arrival_power(
+                state, moving_dt, moving_dt_ship, events))
+        arrived_this_tick = self._resolve_ordinary_arrival(state, events)
+        self._run_ordinary_pre_power_opportunities(state, dt, arrived_this_tick, events)
+        p_load, p_gen, power_quality = self._integrate_ordinary_duration_stage(
+            state, dt, moving_dt, moving_dt_ship, dt_ship, integrated_transit_power,
+            transit_wear_sample, repair_start, events)
+        self._finish_ordinary_outer_call(
+            state, dt, p_load, p_gen, power_quality, events)
+        return events
 
+    def _advance_ordinary_clocks(
+        self, state: GameState, dt: float,
+    ) -> tuple[float, float, float]:
+        """Advance G/P/B once, using the pre-arrival transit state."""
         # Integrate clocks from the initial transit state, before arrival changes it.
         # Electricity and ordinary ship wear use proper time; other consumers
         # retain their existing galactic interval.
@@ -1757,8 +1774,13 @@ class Engine:
         state.clock.ship_elapsed_s += dt_ship
         state.clock.bio_elapsed_s += dt_bio
 
-        events: list[Event] = []
+        return moving_dt, moving_dt_ship, dt_ship
 
+    def _integrate_ordinary_pre_arrival_power(
+        self, state: GameState, moving_dt: float, moving_dt_ship: float,
+        events: list[Event],
+    ) -> tuple[bool, tuple | None]:
+        """Account in-flight power before arrival; defer its wear to the old stage."""
         # Update effective generation based on power_core state.
         state.ship.power.p_gen_kw = self._compute_p_gen(state)
 
@@ -1785,6 +1807,12 @@ class Engine:
                 self._compute_internal_radiation_rad_per_s(state, moving_env_rad),
             )
 
+        return integrated_transit_power, transit_wear_sample
+
+    def _resolve_ordinary_arrival(
+        self, state: GameState, events: list[Event],
+    ) -> bool:
+        """Apply the legacy arrival transition before jobs and lore."""
         arrived_this_tick = False
         if state.ship.in_transit and state.clock.t >= state.ship.arrival_t:
             arrival_from = state.ship.transit_from
@@ -1818,12 +1846,30 @@ class Engine:
             )
             arrived_this_tick = True
 
+        return arrived_this_tick
+
+    def _run_ordinary_pre_power_opportunities(
+        self, state: GameState, dt: float, arrived_this_tick: bool,
+        events: list[Event],
+    ) -> None:
+        """Run the historical once-per-outer-call jobs/lore stage."""
         events.extend(self._update_drone_battery_alerts(state))
         events.extend(self._process_jobs(state, dt))
         run_lore_scheduler_tick(state)
         if arrived_this_tick:
             events.extend(ensure_exploration_recovery(state, "arrival"))
 
+    def _integrate_ordinary_duration_stage(
+        self, state: GameState, dt: float, moving_dt: float,
+        moving_dt_ship: float, dt_ship: float, integrated_transit_power: bool,
+        transit_wear_sample: tuple | None, repair_start: _PassiveRepairContext,
+        events: list[Event],
+    ) -> tuple[float, float, float]:
+        """Run power, wear and maintenance in their current post-job order.
+
+        Some callees also settle threshold effects; B2 must audit them before
+        invoking this stage per causal leg.
+        """
         events.extend(self._enforce_distribution_collapse(state))
 
         # Electricity's existing arrival segments also supply the wear intervals.
@@ -1859,6 +1905,13 @@ class Engine:
         events.extend(self._update_drone_radiation_level_alerts(state))
         events.extend(self._update_drone_battery_alerts(state))
 
+        return p_load, p_gen, power_quality
+
+    def _finish_ordinary_outer_call(
+        self, state: GameState, dt: float, p_load: float, p_gen: float,
+        power_quality: float, events: list[Event],
+    ) -> None:
+        """Run current endpoint checks and once-per-call opportunities."""
         events.extend(self._apply_critical_system_consequences(state, dt))
         events.extend(self._update_alerts(state, p_load, p_gen, power_quality))
         from retorno.core.structural_recovery import advance_recovery_plans
@@ -1869,8 +1922,6 @@ class Engine:
             self._record_event(state.events, event)
 
         self._update_alert_timers(state.events, dt)
-
-        return events
 
     def apply_action(self, state: GameState, action: Action) -> list[Event]:
         if isinstance(action, Status):

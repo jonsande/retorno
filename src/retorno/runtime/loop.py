@@ -108,6 +108,33 @@ class GameLoop:
                 self.state.clock.last_dt = dt
         return events
 
+    def _reached_endpoint_with_arithmetic_tail(self, requested_end: float,
+                                                tail_s: float) -> bool:
+        """Recognize an unrepresentable local residue after a committed cut.
+
+        The caller already established that adding ``tail_s`` cannot move G.
+        A still-pending job or phase cut must instead report a causal block.
+        """
+        state = self.state
+        if state.clock.t != requested_end:
+            return False
+        physical = state.ship.physical_transit
+        if physical is not None and not (
+                physical.pending_transition is None
+                and physical.elapsed_galactic_s == 0
+                and physical.active_segment.start.galactic_s == state.clock.t):
+            return False
+        if state.ship.in_transit and state.ship.arrival_t <= state.clock.t:
+            return False
+        for key in state.jobs.active_job_ids:
+            job = state.jobs.jobs.get(key)
+            if job is None:
+                return False
+            failure = self.engine._next_emergency_failure_s(job)
+            if job.eta_s <= tail_s or failure is not None and failure <= tail_s:
+                return False
+        return True
+
     def step_initial(self) -> bool:
         """Attempt the opening tick; keep a loadable session at a known causal limit."""
         try:
@@ -144,6 +171,7 @@ class GameLoop:
             self.stop()
         events: list[Event] = []
         elapsed = 0.0
+        remaining_s = total_s
         with self._lock:
             start_t = self.state.clock.t
             requested_end = start_t + total_s
@@ -161,15 +189,20 @@ class GameLoop:
         while True:
             with self._lock:
                 physical = self.state.ship.physical_transit
-                step = requested_end - self.state.clock.t
-                if not snapped_to_endpoint:
-                    step = min(step, total_s - elapsed)
-                if (elapsed > 0 and step > 0
-                        and step <= 4 * math.ulp(max(1.0, requested_end))):
-                    break
+                # Keep the requested duration local. Subtracting large G dates
+                # can shorten a representable job ETA before its causal cut.
+                step = (requested_end - self.state.clock.t
+                        if snapped_to_endpoint else remaining_s)
                 if step <= 0:
                     break
                 if self.state.clock.t + step == self.state.clock.t:
+                    # A completed phase can leave a local subtraction residue
+                    # smaller than one G clock step. Close it only when the
+                    # requested G endpoint was actually reached and no cut is
+                    # still due within that residue.
+                    if (elapsed > 0 and self._reached_endpoint_with_arithmetic_tail(
+                            requested_end, step)):
+                        break
                     raise NavigationAdvanceBlocked(
                         "Physical phase cannot advance at clock resolution", elapsed, events)
                 if physical is None and stop_at_arrival and self.state.ship.in_transit:
@@ -185,6 +218,8 @@ class GameLoop:
                         raise
                     raise NavigationAdvanceBlocked(str(exc), elapsed, events) from exc
                 events.extend(batch)
+                if not snapped_to_endpoint:
+                    remaining_s = max(0.0, remaining_s - step)
                 elapsed = self.state.clock.t - start_t
                 arrived = ((physical is not None and self.state.ship.physical_transit is None)
                            or (stop_at_arrival and not self.state.ship.in_transit

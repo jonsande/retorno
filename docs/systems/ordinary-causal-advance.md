@@ -1,7 +1,7 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **01B0 diagnosis and proposal; B1A repair prerequisite now implemented**.
+Status: **B1C phase extraction implemented; B2 causal slicing pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -46,6 +46,120 @@ once, then lore, electricity, wear, drone maintenance, survival, radio and
 alert ageing. `GameLoop.advance_interval` only selects physical cuts, plus
 optional arrival stop. The ordinary drone-autorecall cut does not make all
 jobs causal.
+
+### B1C ordinary phase contracts
+
+`_tick_interval` remains the historical, live-state orchestrator. It invokes
+the following extracted methods once per positive outer call, in this order;
+there is no new scheduler, state clone or causal subdivision:
+
+| Method | Current contract and B2 constraint |
+| --- | --- |
+| `_advance_ordinary_clocks` | Computes the pre-arrival G/P/B span and advances all three clocks. B2 must use the selected leg and committed trajectory, not the outer request. |
+| `_integrate_ordinary_pre_arrival_power` | Only for a legacy arrival crossed inside the call, integrates the moving electrical leg before the arrival and saves its wear conditions. Regulation and events remain inside the existing power integrator. |
+| `_resolve_ordinary_arrival` | Performs the legacy node/knowledge transition and emits `ARRIVED` before jobs. B2 must invoke it at the selected arrival instant, including exact ties. |
+| `_run_ordinary_pre_power_opportunities` | Checks initial drone battery alerts, runs `_process_jobs` once for the full outer G interval, evaluates lore once, and runs arrival recovery if needed. Jobs currently combine timer debit with effects; B2 must replace that call with the shared job phases. Lore must retain an independent semantic opportunity. |
+| `_integrate_ordinary_duration_stage` | Runs post-job electrical regulation, power, radiation alerts, wear, radiation exposure, and drone maintenance in their existing order. Electricity and wear use P where already implemented; other maintenance retains its current G base, except P-timed passive repair. Its callees can emit threshold events or use repair resources/RNG, so B2 cannot simply repeat the whole method per leg. |
+| `_finish_ordinary_outer_call` | Runs critical consequences and alerts, then recovery-plan advancement, radio opportunity retry, event recording and alert ageing once for the outer call. Arrival recovery also invokes recovery-plan advancement earlier, so a call crossing arrival currently invokes it twice. Alert ageing still truncates `dt` per call. |
+
+B1C only moved these operations into named methods. The [ordinary probe](../../tests/temporal_ordinary_probe.py)
+still gives equal long/split passive repair and the same four unresolved
+job/arrival/electricity/queue differences as before B1C. The
+[characterization tests](../../tests/test_temp_01b1c.py) freeze rest and
+legacy-local arrival results, order and discrete invocation counts. B1A's
+repair opportunities and B1B/F/F2's cumulative emergency risk remain in
+their existing implementations.
+
+For B2, select ordinary G job/failure, arrival, electrical and drone limits
+before integrating a leg; preserve the pre-completion job load through that
+leg. Apply continuous clocks/power/wear/exposure with the effective duration,
+then resolve threshold effects, arrival, due jobs and newly eligible queues
+at the endpoint. Reforecast after each mutation. The extracted duration stage
+must be split further where regulation or maintenance settles discrete
+effects. Keep lore and radio tied to their own semantic opportunities;
+recovery-plan advancement needs an explicit arrival-versus-outer-call rule.
+Commit each candidate leg transactionally while retaining earlier committed
+legs if a later one fails. Passive repair needs exact subinterval eligibility
+when jobs or electrical regulation change the bay, including during physical
+navigation; B1A's conservative whole-interval check can omit valid earlier
+time. These are B2 tasks, not implemented by the B1C extraction.
+
+### B1C-F: physical inertial completion regression
+
+The user reported a general run of **761 passed, 169 subtests
+passed, one failed, in 454.91 s**. The sole failure was the existing
+`test_productive_repair_completes_at_causal_time_while_ship_moves`. B1C only
+rearranged `_tick_interval`; this test uses physical inertia and never enters
+that method. An in-memory run with HEAD's original `_tick_interval` and
+`GameLoop.advance_interval` reproduced the failure without changing files.
+The F2 change to `_advance_job_timers` correctly preserved
+positive ETA and exposed an older `GameLoop.advance_interval` rounding error.
+
+In the failing trace, initial G was `25.199911329735148` (ULP
+`3.552713678800501e-15 s`) and repair ETA was `45.0 s`. The first request
+was `22.5 s`, but subtraction of absolute dates
+passed `22.499999999999996 s` to both `next_physical_step` and `_tick_inertial`.
+G then reached `47.699911329735144` with ETA
+`22.500000000000004 s` and G ULP `7.105427357601002e-15 s`. The second
+request used that exact ETA. Its absolute endpoint was `70.19991132973514`,
+whose subtraction from the current G gave only `22.5 s`; that was also the
+selected and effectively integrated local interval. The job correctly kept
+`3.552713678800501e-15 s` ETA at G `70.19991132973514` (G ULP there:
+`1.4210854715202004e-14 s`). GameLoop's old four-ULP tail condition then
+returned without another cut. No physical time or job debit was fabricated.
+
+The correction keeps the unsnapped requested duration as a local budget and
+subtracts only committed selected intervals. The four-ULP tail shortcut now
+applies only to nominal absolute-endpoint snapping. Forecast and execution
+still use the same positive cut; a request ending before a repair ETA leaves
+it RUNNING with no repair effect. The original test is unchanged, and a new
+near-cut regression checks the positive ETA, resources and effects. This
+does not introduce ordinary B2 slicing.
+Focused validation passed: 100 tests across the five requested modules and
+three directly related causal/scheduler modules, plus 37 nominal and public
+physical navigation tests. The general suite was not rerun.
+
+### B1C-F2: local residues at physical endpoints
+
+The next user-run general suite reported **761 passed, 169 subtests passed,
+two failed, in 443.57 s**. The inertial repair test passed. Both new failures
+ended in `NavigationAdvanceBlocked` after a recovery trajectory had actually
+reached its requested G endpoint. The B1C-F local budget retained an
+unrepresentable positive subtraction residue, while the earlier four-ULP
+shortcut had applied only to nominal endpoint snapping. These are arithmetic
+remainders after committed motion, not missing physical intervals.
+
+In the five-payment cycle, G began at `648.0075573277359` with ULP
+`1.1368683772161603e-13 s`; the request was `15.026992818043368 s` and its
+G endpoint `663.0345501457792`. The recovery brake had
+`15.026992818043336 s` remaining; the selector and integrator used exactly
+that interval. G reached the endpoint, beta reached zero and physical transit
+ended. The local remainder was `3.197442310920451e-14 s`, below one G ULP.
+No jobs or physical transitions remained.
+
+In external braking, G began at `70.19991132973514` (ULP
+`1.4210854715202004e-14 s`), request `507.93132968878496 s`, endpoint
+`578.1312410185201`. The coast cut was `477.85944551029337 s`, reaching
+G `548.0593568400285` and activating the brake. Local budget then held
+`30.071884178491587 s`; selector and integrator used the brake's actual
+`30.071884178491544 s`. G reached `578.1312410185201` (ULP
+`1.1368683772161603e-13 s`), transit ended and `4.263256414560601e-14 s`
+remained locally. No jobs or transitions remained. In both traces the
+integrated intervals and committed G motion were recorded separately; no
+fictitious advance was needed.
+
+The loop now closes an unrepresentable tail only if at least one interval
+was committed, G equals the requested endpoint, physical transit has ended
+or a new phase has begun without a pending transition, and no job completion,
+emergency failure or due local arrival lies within the tail. Otherwise it
+keeps the clock-resolution block. This checks actual state, not a general
+ULP proximity tolerance; an initially subresolution request still blocks.
+The local budget remains authoritative for representable cuts and F/F2 ETA
+ordering remains untouched. Ordinary B2 slicing is still pending.
+
+Focused validation passed: 193 tests in the required modules and directly
+related physical, numerical, hibernation and automatic scheduling modules,
+plus 11 R2 navigation tests. The general suite was not rerun.
 
 The existing job primitives supply most *discrete* mechanics:
 

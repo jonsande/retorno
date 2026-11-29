@@ -136,6 +136,22 @@ parte del estado consolidado. Un fallo genuino conserva intacto el estado
 anterior del subintervalo; una petición pública interrumpida informa del
 tiempo ya ejecutado.
 
+Para una duración pública sin ajuste al extremo nominal,
+`GameLoop.advance_interval()` conserva un presupuesto local de duración
+restante y descuenta solo los tramos integrados con éxito. La resta de dos
+fechas G absolutas puede redondear a la baja un ETA representable; ese
+resultado redondeado no debe sustituir la duración local solicitada. Se
+conserva la regla existente de ajuste al extremo nominal. Los restos locales
+positivos representables se entregan al selector causal. Un resto no
+representable solo cierra después de que la integración confirmada alcance
+el extremo G solicitado, sin corte de trabajo o fallo pendiente dentro del
+resto ni transición física sin resolver. Esto se aplica tras la parada o un
+cambio de fase completado; una espera más larga continúa en reposo. En otro
+caso permanece el bloqueo por resolución del reloj. El resto no se convierte
+en avance físico, finalización de trabajo ni débito. No se usa el antiguo
+atajo de cuatro ULP del reloj absoluto. El integrador decide la finalización
+del trabajo en la frontera efectiva seleccionada.
+
 El 35 % de integridad de motores activa el frenado preventivo pagado y el
 15 % termina la capacidad de frenado; la nave sigue por inercia hasta una
 intervención válida. La llegada requiere beta cero dentro de tolerancia;

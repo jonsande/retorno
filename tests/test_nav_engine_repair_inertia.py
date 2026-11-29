@@ -1,5 +1,6 @@
 """Real engine repair jobs while the ship continues physical inertia."""
 from copy import deepcopy
+import math
 import pickle
 from unittest.mock import patch
 
@@ -91,6 +92,31 @@ def test_productive_repair_completes_at_causal_time_while_ship_moves():
     saved = pickle.loads(pickle.dumps(game))
     assert saved.ship.physical_transit.inertial_continuation == game.ship.physical_transit.inertial_continuation
     assert saved.jobs.jobs[job.internal_id].status == JobStatus.COMPLETED
+
+
+def test_inertial_step_just_before_repair_cut_keeps_positive_eta_and_no_effect():
+    game = repairable_inertia()
+    job = enqueue_repair(game)
+    GameLoop(Engine(), game).step(job.eta_s / 2)
+    active = game.jobs.jobs[job.internal_id]
+    gap = 4 * math.ulp(game.clock.t)
+    requested = active.eta_s - gap
+    assert requested > 0 and game.clock.t + requested < game.clock.t + active.eta_s
+    scrap = game.ship.cargo_scrap
+    fuel = game.ship.antimatter_capsules
+    health = game.ship.systems["engines"].health
+
+    GameLoop(Engine(), game).step(requested)
+
+    remaining = game.jobs.jobs[job.internal_id]
+    assert remaining.status == JobStatus.RUNNING
+    assert remaining.eta_s > 0
+    assert remaining.eta_s == active.eta_s - requested
+    assert game.ship.systems["engines"].health < health
+    assert game.ship.cargo_scrap == scrap
+    assert game.ship.antimatter_capsules == fuel
+    assert not any(event.type == EventType.JOB_COMPLETED
+                   for event in game.events.recent)
 
 
 def test_repair_interval_rejects_prior_causal_failure_atomically():

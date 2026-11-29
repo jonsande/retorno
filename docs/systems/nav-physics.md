@@ -127,6 +127,21 @@ new physical position. A fresh forecast uses the committed state. A genuine
 subinterval failure leaves its original state untouched; an interrupted
 public request reports how much time was committed.
 
+For an unsnapped public duration, `GameLoop.advance_interval()` keeps a local
+remaining-duration budget and debits only successfully integrated steps.
+Subtracting two absolute G dates may round a representable job ETA downward;
+that rounded difference must not replace the requested local duration. The
+existing absolute endpoint rule remains for nominal endpoint snapping.
+Representable positive tails are offered to the causal selector. An
+unrepresentable tail closes only after committed integration reaches the
+requested G endpoint, with no job/failure cut due in that tail and no
+unresolved physical transition. This applies after a physical stop or a
+completed phase change; a longer requested wait continues at rest. Otherwise
+the clock-resolution block remains. No tail is converted into a physical
+advance, job completion or debit. The former four-ULP absolute-clock tail
+shortcut is not used. Job completion remains the integrator's decision at
+the actual selected cut.
+
 Engine integrity at 35% starts prepaid preventive braking; 15% ends braking
 capacity and the ship continues by inertia pending a valid intervention.
 Arrival requires zero beta within destination tolerance; stopping elsewhere

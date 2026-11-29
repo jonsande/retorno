@@ -1,7 +1,7 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **diagnóstico y propuesta 01B0; prerrequisito de reparación B1A ya implementado**.
+Estado: **extracción de fases B1C implementada; subdivisión causal B2 pendiente**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -47,6 +47,129 @@ electricidad, desgaste, mantenimiento de drones, supervivencia, radio y
 edad de alertas. `GameLoop.advance_interval` selecciona cortes físicos y,
 opcionalmente, parada en llegada. El corte ordinario por autorretorno de
 drones no convierte todos los trabajos en causales.
+
+### Contratos de las fases ordinarias B1C
+
+`_tick_interval` sigue orquestando el comportamiento histórico sobre el estado
+vivo. Invoca los métodos extraídos una vez por llamada exterior positiva, en
+este orden; no hay planificador, clonación de estado ni subdivisión causal nuevos:
+
+| Método | Contrato actual y restricción para B2 |
+| --- | --- |
+| `_advance_ordinary_clocks` | Calcula el tramo G/P/B según el estado anterior a la llegada y adelanta los tres relojes. B2 deberá usar el tramo elegido y la trayectoria confirmada, no toda la petición exterior. |
+| `_integrate_ordinary_pre_arrival_power` | Solo si la llamada cruza una llegada legacy, integra la electricidad del tramo en movimiento antes de llegar y guarda sus condiciones de desgaste. La regulación y sus eventos permanecen en el integrador eléctrico existente. |
+| `_resolve_ordinary_arrival` | Realiza la transición de nodo/conocimiento legacy y emite `ARRIVED` antes de los trabajos. B2 deberá invocarlo en el instante elegido, incluidos empates exactos. |
+| `_run_ordinary_pre_power_opportunities` | Comprueba alertas iniciales de batería de drones, ejecuta `_process_jobs` una vez con todo el intervalo G exterior, evalúa narrativa una vez y, si procede, recuperación por llegada. Los trabajos aún mezclan débito temporal y efectos; B2 sustituirá esa llamada por las fases compartidas. La narrativa conservará su oportunidad semántica propia. |
+| `_integrate_ordinary_duration_stage` | Ejecuta regulación y electricidad posteriores al trabajo, alertas de radiación, desgaste, exposición y mantenimiento de drones en el orden vigente. Electricidad y desgaste usan P donde ya corresponde; el resto del mantenimiento conserva su base G actual, salvo reparación pasiva P. Sus funciones pueden emitir eventos de umbral o usar recursos/RNG de reparación; B2 no puede repetir el método entero por tramo sin más. |
+| `_finish_ordinary_outer_call` | Ejecuta consecuencias críticas y alertas; después avanza planes de recuperación, reintenta oportunidades de radio, registra eventos y envejece alertas una vez por llamada exterior. La recuperación por llegada también avanza planes antes: una llamada que cruza llegada los invoca actualmente dos veces. La edad de alertas aún trunca `dt` por llamada. |
+
+B1C solo trasladó estas operaciones a métodos con nombre. La
+[sonda ordinaria](../../tests/temporal_ordinary_probe.py) sigue mostrando
+reparación pasiva igual con intervalo largo o subdividido y las mismas cuatro
+diferencias pendientes de trabajo/llegada/electricidad/cola anteriores a B1C.
+Las [pruebas de caracterización](../../tests/test_temp_01b1c.py) fijan
+resultados, orden y número de invocaciones discretas en reposo y llegada
+local legacy. La reparación B1A y el riesgo acumulativo B1B/F/F2 conservan
+sus implementaciones actuales.
+
+Para B2, hay que seleccionar fronteras ordinarias G de trabajos/fallos,
+llegada, electricidad y drones antes de integrar el tramo y mantener la carga
+del trabajo anterior a su finalización durante ese tramo. Se integrarán
+relojes/electricidad/desgaste/exposición con la duración efectiva y luego se
+resolverán umbrales, llegada, trabajos vencidos y colas nuevas en el extremo.
+Tras cada cambio habrá que recalcular previsiones. La fase de duración
+extraída necesita separarse más donde la regulación o el mantenimiento
+resuelven efectos discretos. Narrativa y radio conservarán oportunidades
+semánticas propias; el avance de planes de recuperación necesita una regla
+explícita entre llegada y cierre de llamada. Cada tramo candidato se
+confirmará transaccionalmente sin perder los tramos anteriores confirmados si
+otro falla. La reparación pasiva requiere elegibilidad exacta por subintervalo
+cuando trabajos o regulación eléctrica cambian la bahía, también durante
+navegación física: la comprobación conservadora de B1A puede omitir tiempo
+anterior válido. Estas tareas pertenecen a B2 y B1C no las implementa.
+
+### B1C-F: regresión de finalización física en inercia
+
+El usuario comunicó una ejecución general de **761 pruebas y
+169 subpruebas superadas, una prueba fallida, en 454,91 s**. El único fallo
+fue `test_productive_repair_completes_at_causal_time_while_ship_moves`.
+B1C solo reorganizó `_tick_interval`; esta prueba usa inercia física y nunca
+entra en ese método. Una ejecución en memoria con `_tick_interval` y
+`GameLoop.advance_interval` originales de HEAD reprodujo el fallo sin alterar
+archivos. El cambio F2 de `_advance_job_timers` conserva
+correctamente ETA positivos y dejó visible un error de redondeo anterior de
+`GameLoop.advance_interval`.
+
+En la traza fallida, G inicial era `25.199911329735148` (ULP
+`3.552713678800501e-15 s`) y el ETA de reparación `45.0 s`. La primera
+petición era `22.5 s`, pero la resta de fechas absolutas
+pasó `22.499999999999996 s` a `next_physical_step` y `_tick_inertial`. G llegó
+a `47.699911329735144`, con ETA `22.500000000000004 s` y ULP de G
+`7.105427357601002e-15 s`. La segunda petición usó ese ETA exacto. Su
+extremo absoluto era `70.19991132973514`; al restarle G actual resultaron
+solo `22.5 s`, también el intervalo local elegido e integrado. El trabajo
+conservó correctamente `3.552713678800501e-15 s` de ETA en G
+`70.19991132973514` (ULP de G allí: `1.4210854715202004e-14 s`). La antigua
+condición de resto de cuatro ULP en GameLoop salió entonces sin otro corte.
+No se inventó tiempo físico ni débito de trabajo.
+
+La corrección conserva la duración solicitada sin ajuste al extremo como
+presupuesto local y solo descuenta tramos elegidos y confirmados. El atajo de
+resto de cuatro ULP se aplica ahora únicamente al ajuste de extremo nominal
+absoluto. Previsión y ejecución siguen usando el mismo corte positivo; una
+petición que termina antes del ETA de reparación lo deja RUNNING sin efecto
+de reparación. La prueba original queda intacta y una regresión nueva cercana
+al corte comprueba ETA positivo, recursos y efectos. No se introduce la
+subdivisión ordinaria B2.
+La validación dirigida superó 100 pruebas entre los cinco módulos solicitados
+y tres módulos causales y de planificación directamente relacionados, más
+37 pruebas de navegación nominal y física pública. No se repitió la suite
+general.
+
+### B1C-F2: restos locales en extremos físicos
+
+La siguiente suite general ejecutada por el usuario comunicó **761 pruebas y
+169 subpruebas superadas, dos fallos, en 443,57 s**. La prueba de reparación
+inercial pasó. Ambos fallos nuevos terminaron en `NavigationAdvanceBlocked`
+después de que la recuperación alcanzara realmente el extremo G solicitado.
+El presupuesto local de B1C-F conservaba un resto positivo no representable,
+mientras que el antiguo atajo de cuatro ULP solo afectaba al ajuste nominal.
+Son restos aritméticos tras movimiento confirmado, no intervalos físicos
+pendientes.
+
+En el ciclo de cinco pagos, G inicial era `648.0075573277359`, con ULP
+`1.1368683772161603e-13 s`; la petición era `15.026992818043368 s` y su
+extremo G `663.0345501457792`. Al frenado de recuperación le quedaban
+`15.026992818043336 s`; selector e integrador utilizaron exactamente ese
+intervalo. G alcanzó el extremo, beta llegó a cero y terminó el tránsito
+físico. El resto local fue `3.197442310920451e-14 s`, inferior a un ULP de G.
+No quedaban trabajos ni transiciones físicas.
+
+En el frenado externo, G inicial era `70.19991132973514` (ULP
+`1.4210854715202004e-14 s`), petición `507.93132968878496 s` y extremo
+`578.1312410185201`. El corte de inercia fue `477.85944551029337 s` y
+llevó G a `548.0593568400285`, donde comenzó el frenado. El presupuesto
+local quedó en `30.071884178491587 s`; selector e integrador usaron los
+`30.071884178491544 s` reales del frenado. G llegó a `578.1312410185201`
+(ULP `1.1368683772161603e-13 s`), terminó el tránsito y quedaron
+`4.263256414560601e-14 s` en el presupuesto. No quedaban trabajos ni
+transiciones. En ambas trazas se registraron por separado los intervalos
+integrados y el movimiento G confirmado, sin necesidad de inventar avance.
+
+El bucle cierra ahora un resto no representable solo si ya confirmó algún
+intervalo, G coincide con el extremo solicitado, el tránsito terminó o
+comenzó una fase nueva sin transición pendiente, y no hay finalización de
+trabajo, fallo de emergencia o llegada local debidos dentro del resto. En
+otro caso conserva el bloqueo por resolución. Comprueba el estado real, no
+una tolerancia general de proximidad en ULP; una petición inicialmente
+subresolución sigue bloqueada. El presupuesto local conserva la autoridad
+sobre los cortes representables y no se altera el orden de ETA de F/F2.
+La subdivisión ordinaria B2 sigue pendiente.
+
+La validación dirigida superó 193 pruebas entre los módulos exigidos y los
+de navegación física, resolución numérica, hibernación y planificación
+automática relacionados, más 11 pruebas de navegación R2. No se repitió la
+suite general.
 
 Las funciones de trabajos existentes aportan casi toda la mecánica
 *discreta*:
