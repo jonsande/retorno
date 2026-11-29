@@ -6,6 +6,16 @@
 
 # Structural recovery F-DEAD-01 — 4D-3e5
 
+## TEMP-01B2D1 internal ordinary coordination
+
+The general `advance_recovery_plans()` evaluation remains one end-of-outer-
+request opportunity in the internal ordinary causal coordinator. An actual
+arrival separately invokes the existing `ensure_exploration_recovery()` path,
+including its own plan advance and radio retry. Job/electrical cuts do not
+create extra general opportunities. Both paths run inside the candidate
+transaction, so a failed leg publishes no plans, generation, RNG or events.
+No independent plan deadline is introduced by the present recovery contract.
+
 ## Presentation and development — 4D-3e5a
 
 Internal selection is not ship knowledge (`C-DATA-004`). `status` and `diag comms`

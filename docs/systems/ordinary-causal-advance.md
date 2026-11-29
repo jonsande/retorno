@@ -1,9 +1,9 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2A selector, B2B disposable-candidate leg and B2C internal
-transactional coordinator implemented; B2D opportunity coordination and
-productive activation pending**.
+Status: **B2A selector, B2B disposable-candidate leg, B2C transactional
+coordinator and B2D1 narrative/radio/recovery opportunities implemented on
+the internal path; B2D2/D3 and productive activation pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -326,7 +326,7 @@ state and resume from `remaining_s`; the coordinator never falls back to the
 historical integrator after a block.
 
 B2B may receive events from routines that also append them internally. Before
-publication, B2C merges those records with the leg's returned events by their
+publication, B2C journals those records and merges them with the leg's returned events by their
 monotone event sequence, records each exactly once in generation order, and
 retains the existing recent-event bound. Discarded candidates publish no
 events. The result contains only events from committed legs. The immediate
@@ -336,9 +336,9 @@ The [directed B2C tests](../../tests/test_temp_01b2c.py) cover the four
 ordinary probe scenarios, zero ETA, queue chains, arrival ties, emergency
 failure, nearby ULP boundaries, passive repair, save/reload, injected failure
 at each transaction phase, retry, and event ordering. A full, unsimplified
-sandbox new game currently blocks before its first positive leg at the due
-narrative opportunity; its state and time remain unchanged. This is an
-expected B2B gate, not evidence of productive readiness. In a brief local
+sandbox new game **at B2C validation** blocked before its first positive leg
+at the due narrative opportunity; its state and time remained unchanged.
+B2D1 later removed this particular gate. In a brief local
 measurement (12 fresh synthetic states per case, 10 requested seconds),
 median confirmation time was **3.0 ms without work** and **6.9 ms with a
 2-second job** (two legs). These are diagnostic timings, not a throughput
@@ -349,11 +349,9 @@ repair. The historical ordinary probe still reproduces its four expected
 chunk-dependent defects; B2C has not replaced that path. No general suite
 was run.
 
-**B2D activation prerequisites:** coordinate narrative, radio and structural
-recovery opportunities at their semantic instants without repeating them at
-each job cut; account for alert ageing and remaining call-driven maintenance;
-forecast or conservatively block electrical, wear, survival and drone
-transitions before crossing them. A safe fast path should use
+**B2D activation prerequisites:** account for alert ageing and remaining
+call-driven maintenance; forecast or conservatively block electrical, wear,
+survival and drone transitions before crossing them. A safe fast path should use
 the same causal semantics and validated boundary contract when there is no
 eligible job or relevant cut, and avoid candidate cloning in that proven
 case. It must not silently invoke the historical job ordering as a fallback.
@@ -361,6 +359,81 @@ The B1A repair ambiguity during physical navigation, broader G/P migrations,
 independent external clocks, and complete radio propagation redesign remain
 later TEMP-01C/D/E/F work where they do not gate a specific productive
 transition.
+
+### B2D1 semantic opportunities on the internal path
+
+The B2C coordinator passes an immutable, commit-only opportunity context to
+each B2B candidate. A discarded candidate cannot mark an opportunity used.
+The existing B2A selector now admits a positive G cut for a scheduled
+non-forced lore evaluation and for the arrival start of a **known, pending**
+radio emission while the receiver and spatial/content gates admit it. No cut is introduced when
+those dates are irrelevant. A due lore evaluation at the initial instant is
+settled after zero-ETA jobs, without clock advance. At a positive cut, the
+order is continuous integration, arrival, job risk/completion and queue
+closure, scheduled lore, arrival-triggered recovery, then known pending radio
+capture. At the end of the outer request, the existing forced lore evaluation
+runs once, followed by general `advance_recovery_plans()` and one full
+`retry_radio_opportunities()` discovery/retry. The default productive lore
+call still runs both evaluations together; B2D1 only uses its new optional
+flags on the internal path. Arrival recovery remains distinct and retains
+the existing `ensure_exploration_recovery(..., "arrival")` call, including
+its own plan advance and radio retry. No unrelated job or electrical cut
+adds an outer radio search page, structural plan pass or forced lore pass.
+
+Known emission capture reuses `capture_radio_opportunity()` and responds to
+window starts or changed effective admission for each pending emission. The
+signature uses the productive `radio_block_reason(state, opportunity)` gate,
+including spatial, docking and content restrictions. When one reception
+changes another emission's admission at the same instant, the coordinator
+rechecks in deterministic key order until no newly eligible identity remains;
+each identity is attempted at most once per invocation, with a finite guard.
+An unchanged rejected admission is not retried at every computational cut.
+Arrival recovery and a known-emission capture invalidate the previous cut
+even if the routine returns no reception event. A receiver regime that
+changes inside an unforecast leg causes an explicit block and rollback.
+Undiscovered emissions remain on the existing outer-call search budget; full
+trajectory/window intersection and reception during hibernation belong to
+the approved later radio work. Structural recovery has no independent date
+in its current contract: general reevaluation remains once per completed
+outer request, while arrival invokes its event-specific path. If a later leg
+blocks, only earlier committed opportunity effects persist; resuming does
+not repeat a recorded periodic lore deadline or captured radio identity.
+
+B2C now journals every append to a candidate's event history before its
+50-record bound can evict it, merges that journal with events returned by the
+candidate, and publishes unique IDs in generation order. This covers
+multi-event radio/arrival routines and routines that record internally,
+without using the recent history as the sole source of committed events.
+The journal is discarded with a failed candidate. No public knowledge is
+derived from a hidden candidate or an unreceived transmission.
+
+The [B2D1 tests](../../tests/test_temp_01b2d1.py) exercise initial and
+future dates, ties, cut-count independence, real local radio retry, a known
+emission window, general and arrival recovery, more than 50 internally
+recorded events, rollback, partial resume and hidden-world variation. A
+full unsimplified sandbox new game advances **30 G seconds** through its
+initial narrative opportunity without a new block. This short probe does
+not establish productive readiness: B2D2/D3 still own alert ageing and
+unmodeled electrical, wear, survival and drone transitions. The historical
+ordinary path and productive physical navigation are unchanged.
+
+Focused validation: **39 passed** in B2D1/B2C after the final radio-gate
+adjustment; **59 passed** in the unchanged B2B/B2A/job/navigation group in
+the same intervention; **29 passed** in directly related physical-navigation
+tests and **13 passed** in selected structural-recovery smoke cases. Lore
+smoke and 43 radio-spacetime smoke groups passed. The complete structural
+and exploration smoke scripts stop at legacy `ship.in_transit` assertions
+after physical Travel; those assertions are outside this internal path and
+remain subject to QA-01. The historical ordinary probe retained its four
+known chunk-dependent defects and call-independent passive repair. No
+general suite or extended benchmark was run.
+
+**B2D1-F directed validation:** 46 B2D1/B2C tests passed after the
+effective-admission fix; all 43 radio-spacetime and 18 passive-communications
+smoke groups passed. The added cases cover a content block released during
+or after a finite window, discrete release, unchanged gates, dependent
+emissions, eventless invalidation, rollback and resume, and an unchanged
+outer discovery budget. B2D2 and later radio work remain outside this fix.
 
 ## Proposed causal order for an ordinary interval
 

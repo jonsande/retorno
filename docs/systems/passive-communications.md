@@ -27,6 +27,20 @@ data_core/datad are not radio requirements.
 
 ## Sources, preparation, capture and reading
 
+**TEMP-01B2D1 internal ordinary path.** A known pending emitted opportunity
+can place a G cut at its reception-window start when the receiver, spatial
+and content gates admit it. The coordinator retries that known opportunity
+with the existing capture routine when its effective admission changes,
+including a content restriction released inside the reception window. A
+capture can unlock another pending emission at the same instant; finite,
+ordered reevaluation closes that dependency without duplicate capture. The
+full `retry_radio_opportunities()` discovery and paging pass still occurs
+once per completed outer request, and the separate arrival-triggered pass
+retains its current contract. Job/electrical cuts do not multiply searches.
+Candidate rollback discards captures, files, knowledge, RNG and events.
+Undiscovered emissions and full trajectory/window intersection remain
+subject to the current outer-call contract and later radio work.
+
 `radio_spatial_block_reason` shares coverage across selection and capture.
 Declarations use 3D distance, power and sensitivity; capture adds the window
 propagated at c through `radio_temporal_block_reason`. Preparation is not emission.

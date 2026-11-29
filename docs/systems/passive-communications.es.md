@@ -27,6 +27,22 @@ hibernación. Sensores/sensord y data_core/datad no son requisitos de radio.
 
 ## Fuentes, preparación, captura y lectura
 
+**Vía ordinaria interna TEMP-01B2D1.** Una oportunidad emitida, conocida y
+pendiente puede fijar un corte G al inicio de su ventana de recepción si el
+receptor y las condiciones espaciales y de contenido la admiten. El
+coordinador la reintenta con la rutina existente de captura cuando cambia
+su admisión efectiva, incluso al liberarse una restricción de contenido
+dentro de la ventana. Una captura puede desbloquear otra emisión pendiente
+en el mismo instante; la reevaluación finita y ordenada cierra esa dependencia
+sin duplicar capturas. El pase completo de descubrimiento y paginación de
+`retry_radio_opportunities()` sigue ocurriendo una vez por petición exterior
+terminada; el pase específico de llegada conserva su contrato actual. Los
+cortes de trabajos o electricidad no multiplican búsquedas. El rollback del
+candidato descarta capturas, archivos, conocimiento, RNG y eventos. Las
+emisiones no descubiertas y la intersección completa trayectoria/ventana
+siguen sujetas al contrato actual por llamada exterior y al trabajo
+radiofónico posterior.
+
 `radio_spatial_block_reason` comparte cobertura entre selección y captura.
 Con declaración física usa distancia 3D, potencia y sensibilidad; la captura
 añade la ventana propagada a c mediante `radio_temporal_block_reason`.

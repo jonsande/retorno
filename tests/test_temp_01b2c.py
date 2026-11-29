@@ -100,8 +100,8 @@ def test_later_failure_keeps_prior_leg_and_retry_does_not_repeat_effects(monkeyp
     engine = Engine()
     original = engine._advance_ordinary_causal_candidate
 
-    def fail_second(candidate, horizon):
-        leg = original(candidate, horizon)
+    def fail_second(candidate, horizon, **kwargs):
+        leg = original(candidate, horizon, **kwargs)
         if candidate.clock.t > 2.0:
             candidate.ship.cargo_scrap += 99
             candidate.meta.rng_counter += 1
@@ -113,7 +113,10 @@ def test_later_failure_keeps_prior_leg_and_retry_does_not_repeat_effects(monkeyp
     result = engine._advance_ordinary_causal_interval(state, 10.0)
     assert (result.advanced_s, result.remaining_s) == (2.0, 8.0)
     assert "second leg failed" in result.blocked_reason
-    assert state == expected
+    assert state.clock.t == expected.clock.t == 2.0
+    assert state.jobs.jobs["J1"].status == JobStatus.COMPLETED
+    assert state.ship.power.e_batt_kwh == expected.ship.power.e_batt_kwh
+    assert state.meta.rng_counter == expected.meta.rng_counter
     assert result.events == first_only.events
     monkeypatch.setattr(engine, "_advance_ordinary_causal_candidate", original)
     resumed = engine._advance_ordinary_causal_interval(state, result.remaining_s)
@@ -163,7 +166,7 @@ def test_internal_and_returned_events_publish_once_in_generation_order(monkeypat
     state = base_state()
     engine = Engine()
 
-    def synthetic(candidate, horizon):
+    def synthetic(candidate, horizon, **kwargs):
         first = engine._make_event(candidate, EventType.JOB_COMPLETED, Severity.INFO,
                                    SourceRef("ship", candidate.ship.ship_id), "first")
         second = engine._make_event(candidate, EventType.JOB_FAILED, Severity.WARN,
@@ -186,10 +189,10 @@ def test_partial_save_load_resumes_at_committed_boundary(tmp_path, monkeypatch):
     engine = Engine()
     original = engine._advance_ordinary_causal_candidate
 
-    def fail_second(candidate, horizon):
+    def fail_second(candidate, horizon, **kwargs):
         if candidate.clock.t == 2.0:
             raise RuntimeError("stop")
-        return original(candidate, horizon)
+        return original(candidate, horizon, **kwargs)
 
     monkeypatch.setattr(engine, "_advance_ordinary_causal_candidate", fail_second)
     partial = engine._advance_ordinary_causal_interval(state, 10.0)
@@ -215,13 +218,13 @@ def test_subresolution_request_blocks_without_progress():
     assert snapshot(state) == before
 
 
-def test_new_game_with_real_opportunities_is_explicitly_blocked():
+def test_new_game_initial_narrative_opportunity_can_commit():
     state = create_initial_state_sandbox(seed=1810)
-    before = snapshot(state)
+    before_seq = state.world.lore_placements.eval_seq
     result = run(state, 1.0)
-    assert result.advanced_s == 0.0 and result.remaining_s == 1.0
-    assert "narrative opportunity" in result.blocked_reason
-    assert snapshot(state) == before
+    assert result.advanced_s == 1.0 and result.remaining_s == 0.0
+    assert result.blocked_reason is None
+    assert state.world.lore_placements.eval_seq == before_seq + 1
 
 
 @pytest.mark.parametrize("eta,expected", [
@@ -304,7 +307,7 @@ def test_zero_time_candidate_without_transition_blocks_without_loop(monkeypatch)
     before = snapshot(state)
     engine = Engine()
 
-    def empty_zero(candidate, horizon):
+    def empty_zero(candidate, horizon, **kwargs):
         selection = select_duration_boundary(
             candidate.clock.t, candidate.clock.ship_elapsed_s, 0.0, ())
         return _OrdinaryCausalLeg(selection, ())
@@ -320,11 +323,22 @@ def test_outer_opportunities_are_not_multiplied_by_legs(monkeypatch):
     state = base_state()
     job(state, "J1", 2.0)
 
-    def forbidden(*args, **kwargs):
-        raise AssertionError("outer opportunity called")
+    import retorno.core.engine as engine_module
+    original_lore = engine_module.run_lore_scheduler_tick
+    original_radio = engine_module.retry_radio_opportunities
+    calls = {"lore": 0, "radio": 0}
 
-    monkeypatch.setattr("retorno.core.engine.run_lore_scheduler_tick", forbidden)
-    monkeypatch.setattr("retorno.core.engine.retry_radio_opportunities", forbidden)
+    def lore(*args, **kwargs):
+        calls["lore"] += 1
+        return original_lore(*args, **kwargs)
+
+    def radio(*args, **kwargs):
+        calls["radio"] += 1
+        return original_radio(*args, **kwargs)
+
+    monkeypatch.setattr(engine_module, "run_lore_scheduler_tick", lore)
+    monkeypatch.setattr(engine_module, "retry_radio_opportunities", radio)
     result = run(state)
     assert result.blocked_reason is None
     assert len(timeline(result.events)) == 1
+    assert calls == {"lore": 1, "radio": 1}

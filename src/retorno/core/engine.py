@@ -88,7 +88,10 @@ from retorno.core.lore import (
 )
 from retorno.core.deadnodes import evaluate_dead_nodes
 from retorno.core.exploration_recovery import ensure_exploration_recovery
-from retorno.core.communications import retry_radio_opportunities
+from retorno.core.communications import (
+    capture_radio_opportunity, radio_block_reason, radio_link_metrics,
+    retry_radio_opportunities,
+)
 from retorno.core.power_policy import (
     is_action_allowed_in_critical_state,
     is_critical_power_state,
@@ -165,6 +168,27 @@ class _OrdinaryCausalLeg:
 
     selection: BoundarySelection
     events: tuple[Event, ...]
+    opportunities: _OrdinaryOpportunityState | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _OrdinaryOpportunityState:
+    """Outer-call bookkeeping; only a committed leg may replace this value."""
+
+    last_lore_deadline: float | None = None
+    last_radio_probe: tuple | None = None
+
+
+class _CandidateRecentEvents(list):
+    """Capture every internal append, including records evicted from recent."""
+
+    def __init__(self, values):
+        super().__init__(values)
+        self.recorded: list[Event] = []
+
+    def append(self, event):
+        self.recorded.append(event)
+        super().append(event)
 
 
 @dataclass(frozen=True, slots=True)
@@ -5357,6 +5381,7 @@ class Engine:
         self, state: GameState, horizon_s: float, interval: _JobInterval, *,
         resolved_electrical: frozenset = frozenset(),
         seen_zero_selections: tuple = (),
+        coordinate_opportunities: bool = False,
     ):
         """Read-only cut for a prepared ordinary candidate, not a productive tick.
 
@@ -5376,6 +5401,14 @@ class Engine:
             beta = 0.0
         proper_rate = proper_time_interval(1.0, beta)
         limits: list[TemporalLimit] = []
+        if coordinate_opportunities:
+            if Balance.LORE_SCHEDULER_ENABLED:
+                lore_at = state.world.lore_placements.next_non_forced_eval_t
+                if state.clock.t < lore_at <= state.clock.t + horizon_s:
+                    limits.append(TemporalLimit(
+                        "narrative_evaluation", "galactic", lore_at - state.clock.t,
+                        validity="scheduled_non_forced_evaluation"))
+            limits.extend(self._ordinary_radio_window_limits(state, horizon_s))
         if state.ship.in_transit:
             limits.append(TemporalLimit(
                 "local_arrival", "galactic",
@@ -5417,8 +5450,67 @@ class Engine:
             proper_per_galactic_s=proper_rate,
             seen_zero_selections=seen_zero_selections)
 
+    @staticmethod
+    def _ordinary_radio_window_limits(state: GameState, horizon_s: float) -> tuple[TemporalLimit, ...]:
+        """Known pending emission starts at fixed ordinary receiver position."""
+        if not any(op.status == "pending" and op.emitter and op.emission
+                   for op in state.world.radio_opportunities.values()):
+            return ()
+        if radio_block_reason(state):
+            return ()
+        now = state.clock.t
+        limits = []
+        for key in sorted(state.world.radio_opportunities):
+            opportunity = state.world.radio_opportunities[key]
+            if opportunity.status != "pending" or not opportunity.emitter or not opportunity.emission:
+                continue
+            # Only the temporal gate may make this known emission relevant
+            # later at the same receiver position. Spatial, docking, content
+            # and operating gates must already admit it.
+            if radio_block_reason(state, opportunity) != "signal_not_arrived":
+                continue
+            metrics = radio_link_metrics(state, opportunity.emitter, opportunity.emission)
+            start = metrics["arrival_start_t"]
+            end = metrics["arrival_end_t"]
+            if now < start <= now + horizon_s and (end is None or start < end):
+                limits.append(TemporalLimit(
+                    f"radio_window_start:{key}", "galactic", start - now,
+                    validity="known_pending_emission"))
+        return tuple(limits)
+
+    @staticmethod
+    def _ordinary_radio_probe_signature(state: GameState) -> tuple:
+        """Effective admission for each known pending emission, not just time."""
+        return tuple((key, radio_block_reason(state, opportunity))
+                     for key, opportunity in sorted(state.world.radio_opportunities.items())
+                     if opportunity.status == "pending" and opportunity.emitter and opportunity.emission)
+
+    def _capture_ordinary_known_radio(
+        self, state: GameState, previous_signature: tuple | None,
+    ) -> tuple[tuple, list[Event], bool]:
+        """Retry changed admissions to a finite closure; keep discovery outer-driven."""
+        previous = dict(previous_signature or ())
+        events: list[Event] = []
+        attempted: set[str] = set()
+        max_attempts = 8 + 4 * len(state.world.radio_opportunities)
+        while True:
+            current = dict(self._ordinary_radio_probe_signature(state))
+            eligible = next((key for key, reason in current.items()
+                             if reason is None and key not in attempted
+                             and (previous_signature is None or previous.get(key, object()) != reason)), None)
+            if eligible is None:
+                break
+            if len(attempted) >= max_attempts:
+                raise OrdinaryCausalBlocked("known radio opportunities did not settle")
+            attempted.add(eligible)
+            event = capture_radio_opportunity(state, state.world.radio_opportunities[eligible])
+            if event is not None:
+                events.append(event)
+        return self._ordinary_radio_probe_signature(state), events, bool(attempted)
+
     def _settle_ordinary_causal_instant(
         self, state: GameState, horizon_s: float,
+        *, coordinate_opportunities: bool = False,
     ) -> tuple[_JobInterval, BoundarySelection, list[Event]]:
         """Prepare one candidate and close zero cuts before a positive leg.
 
@@ -5436,7 +5528,8 @@ class Engine:
             if state.ship.in_transit and state.ship.arrival_t <= state.clock.t:
                 if not self._resolve_ordinary_arrival(state, events):
                     raise OrdinaryCausalBlocked("ordinary arrival did not resolve")
-                events.extend(ensure_exploration_recovery(state, "arrival"))
+                if not coordinate_opportunities:
+                    events.extend(ensure_exploration_recovery(state, "arrival"))
             events.extend(self._update_drone_battery_alerts(state))
 
             interval, prepared = self._begin_job_interval(state)
@@ -5464,7 +5557,8 @@ class Engine:
             resolved = frozenset(resolve_electrical_limit(snapshot, limit)
                                  for limit in power_limits(snapshot) if limit.time_s == 0.0)
             selection = self._select_ordinary_boundary(
-                state, horizon_s, interval, resolved_electrical=resolved)
+                state, horizon_s, interval, resolved_electrical=resolved,
+                coordinate_opportunities=coordinate_opportunities)
             if selection.advance_galactic_s > 0.0 or not selection.requires_reevaluation:
                 return interval, selection, events
             if any(cause.limit.kind.startswith("drone_return_reserve:")
@@ -5481,7 +5575,8 @@ class Engine:
         raise OrdinaryCausalBlocked("ordinary zero-time settlement did not progress")
 
     def _advance_ordinary_causal_candidate(
-        self, state: GameState, horizon_s: float,
+        self, state: GameState, horizon_s: float, *,
+        opportunities: _OrdinaryOpportunityState | None = None,
     ) -> _OrdinaryCausalLeg:
         """Integrate one B2B leg on a caller-owned, disposable candidate.
 
@@ -5491,13 +5586,41 @@ class Engine:
         if (not math.isfinite(horizon_s) or horizon_s < 0.0
                 or state.ship.physical_transit is not None):
             raise ValueError("ordinary candidate requires a finite horizon and no physical transit")
-        interval, selection, events = self._settle_ordinary_causal_instant(state, horizon_s)
+        coordinated = opportunities is not None
+        events: list[Event] = []
+        if coordinated:
+            lore_at = state.world.lore_placements.next_non_forced_eval_t
+            if (Balance.LORE_SCHEDULER_ENABLED and lore_at <= state.clock.t
+                    and lore_at != opportunities.last_lore_deadline):
+                # Instant jobs precede the due narrative evaluation. The
+                # periodic opportunity is distinct from forced outer-call work.
+                _, _, instant = self._settle_ordinary_causal_instant(
+                    state, 0.0, coordinate_opportunities=True)
+                events.extend(instant)
+                run_lore_scheduler_tick(state, evaluate_forced=False)
+                opportunities = replace(opportunities, last_lore_deadline=lore_at)
+                if any(event.type == EventType.ARRIVED for event in instant):
+                    events.extend(ensure_exploration_recovery(state, "arrival"))
+        interval, selection, prepared = self._settle_ordinary_causal_instant(
+            state, horizon_s, coordinate_opportunities=coordinated)
+        events.extend(prepared)
+        if coordinated:
+            if any(event.type == EventType.ARRIVED for event in prepared):
+                events.extend(ensure_exploration_recovery(state, "arrival"))
+            signature, radio_events, radio_attempted = self._capture_ordinary_known_radio(
+                state, opportunities.last_radio_probe)
+            opportunities = replace(opportunities, last_radio_probe=signature)
+            events.extend(radio_events)
+            if radio_attempted or any(event.type == EventType.ARRIVED for event in prepared):
+                interval, selection, prepared = self._settle_ordinary_causal_instant(
+                    state, horizon_s, coordinate_opportunities=True)
+                events.extend(prepared)
         dt = selection.advance_galactic_s
         if dt == 0.0:
             for event in events:
                 if not any(existing.event_id == event.event_id for existing in state.events.recent):
                     self._record_event(state.events, event)
-            return _OrdinaryCausalLeg(selection, tuple(events))
+            return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
         if selection.deferred:
             raise OrdinaryCausalBlocked("ordinary forecast has a deferred causal limit")
         if (state.os.terminal_lock
@@ -5505,16 +5628,18 @@ class Engine:
                        or state.ship.systems[key].state == SystemState.OFFLINE
                        for key in ("core_os", "life_support"))):
             raise OrdinaryCausalBlocked("critical survival transition needs a causal cut")
-        lore_at = state.world.lore_placements.next_non_forced_eval_t
-        if Balance.LORE_SCHEDULER_ENABLED and lore_at <= selection.at_galactic_s:
-            raise OrdinaryCausalBlocked("scheduled narrative opportunity needs an outer cut")
+        if not coordinated:
+            lore_at = state.world.lore_placements.next_non_forced_eval_t
+            if Balance.LORE_SCHEDULER_ENABLED and lore_at <= selection.at_galactic_s:
+                raise OrdinaryCausalBlocked("scheduled narrative opportunity needs an outer cut")
         distribution = state.ship.systems.get("energy_distribution")
         if (distribution is not None
                 and distribution.state in {SystemState.DAMAGED, SystemState.CRITICAL}
                 and state.clock.t < Balance.BUS_INSTABILITY_AFTER_S <= selection.at_galactic_s):
             raise OrdinaryCausalBlocked("power-bus alert needs an ordinary causal cut")
-        if (any(op.status == "pending" for op in state.world.radio_opportunities.values())
-                or state.world.recovery_plans):
+        if (not coordinated and
+                (any(op.status == "pending" for op in state.world.radio_opportunities.values())
+                 or state.world.recovery_plans)):
             raise OrdinaryCausalBlocked("radio or recovery opportunity needs outer coordination")
         idle_rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
         if idle_rate > 0.0:
@@ -5527,6 +5652,10 @@ class Engine:
                     raise OrdinaryCausalBlocked("drone low-battery alert needs a causal cut")
 
         repair_start = self._passive_repair_context(state)
+        radio_monitored = coordinated and any(
+            op.status == "pending" and op.emitter and op.emission
+            for op in state.world.radio_opportunities.values())
+        radio_reason_before = radio_block_reason(state) if radio_monitored else None
         hull_before = state.ship.hull_integrity
         drone_status_before = {key: drone.status for key, drone in state.ship.drones.items()}
         systems_before = tuple((key, system.state, system.forced_offline)
@@ -5541,6 +5670,8 @@ class Engine:
                               for key, system in state.ship.systems.items())
         if systems_before != systems_after:
             raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
+        if radio_monitored and radio_block_reason(state) != radio_reason_before:
+            raise OrdinaryCausalBlocked("radio receiver regime changed inside an ordinary leg")
         if hull_before > 0.0 and state.ship.hull_integrity == 0.0:
             raise OrdinaryCausalBlocked("hull floor needs an ordinary causal cut")
         if any(state.ship.drones[key].status != status
@@ -5551,21 +5682,44 @@ class Engine:
         if (state.ship.in_transit and state.clock.t >= state.ship.arrival_t
                 and not any(cause.limit.kind == "local_arrival" for cause in selection.causes)):
             raise OrdinaryCausalBlocked("local duration did not reach the arrival cut")
-        if any(cause.limit.kind == "local_arrival" for cause in selection.causes):
+        arrived = any(cause.limit.kind == "local_arrival" for cause in selection.causes)
+        if arrived:
             if not self._resolve_ordinary_arrival(state, events):
                 raise OrdinaryCausalBlocked("selected ordinary arrival did not resolve")
-            events.extend(ensure_exploration_recovery(state, "arrival"))
+            if not coordinated:
+                events.extend(ensure_exploration_recovery(state, "arrival"))
         self._advance_job_timers(state, interval, dt)
         finished, _ = self._resolve_job_interval(state, interval)
         events.extend(finished)
         # Activate newly unblocked queues and close zero-ETA successors at the
         # same instant. Their duration and risk start only on the next leg.
-        _, _, terminal_events = self._settle_ordinary_causal_instant(state, 0.0)
+        _, _, terminal_events = self._settle_ordinary_causal_instant(
+            state, 0.0, coordinate_opportunities=coordinated)
         events.extend(terminal_events)
+        if coordinated:
+            final_leg = dt == horizon_s
+            due_lore = any(cause.limit.kind == "narrative_evaluation"
+                           for cause in selection.causes)
+            if due_lore:
+                deadline = state.world.lore_placements.next_non_forced_eval_t
+                run_lore_scheduler_tick(state, evaluate_forced=final_leg)
+                opportunities = replace(opportunities, last_lore_deadline=deadline)
+            elif final_leg:
+                run_lore_scheduler_tick(state, evaluate_non_forced=False)
+            if arrived or any(event.type == EventType.ARRIVED for event in terminal_events):
+                events.extend(ensure_exploration_recovery(state, "arrival"))
+            signature, radio_events, _ = self._capture_ordinary_known_radio(
+                state, opportunities.last_radio_probe)
+            opportunities = replace(opportunities, last_radio_probe=signature)
+            events.extend(radio_events)
+            if final_leg:
+                from retorno.core.structural_recovery import advance_recovery_plans
+                advance_recovery_plans(state)
+                events.extend(retry_radio_opportunities(state))
         for event in events:
             if not any(existing.event_id == event.event_id for existing in state.events.recent):
                 self._record_event(state.events, event)
-        return _OrdinaryCausalLeg(selection, tuple(events))
+        return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
 
     def _advance_ordinary_causal_interval(
         self, state: GameState, requested_s: float,
@@ -5582,6 +5736,7 @@ class Engine:
         remaining = requested_s
         advanced = 0.0
         committed: list[Event] = []
+        opportunities = _OrdinaryOpportunityState()
         zero_legs = 0
         max_zero_legs = 8 + 4 * (len(state.jobs.active_job_ids)
                                  + len(state.ship.systems) + len(state.ship.drones))
@@ -5594,8 +5749,11 @@ class Engine:
                     staged = pickle.loads(serialized)
                     first_event_seq = staged.events.next_event_seq
                     recent_before = tuple(staged.events.recent)
+                    journal = _CandidateRecentEvents(recent_before)
+                    staged.events.recent = journal
                     clock_before = staged.clock.t
-                    leg = self._advance_ordinary_causal_candidate(staged, remaining)
+                    leg = self._advance_ordinary_causal_candidate(
+                        staged, remaining, opportunities=opportunities)
                     dt = leg.selection.advance_galactic_s
                     if not math.isfinite(dt) or dt < 0.0 or dt > remaining:
                         raise OrdinaryCausalBlocked("ordinary candidate returned an invalid local duration")
@@ -5610,13 +5768,13 @@ class Engine:
                     # records with returned events by generation sequence, then
                     # publish exactly once in causal order.
                     new_events: dict[int, Event] = {}
-                    for event in (*staged.events.recent, *leg.events):
+                    for event in (*journal.recorded, *leg.events):
                         if event.event_id.startswith("E") and event.event_id[1:].isdigit():
                             sequence = int(event.event_id[1:])
                             if first_event_seq <= sequence < staged.events.next_event_seq:
                                 new_events.setdefault(sequence, event)
                     ordered = tuple(new_events[key] for key in sorted(new_events))
-                    staged.events.recent[:] = list(recent_before)
+                    staged.events.recent = list(recent_before)
                     for event in ordered:
                         self._record_event(staged.events, event)
                     self._commit_physical_state(state, staged)
@@ -5625,6 +5783,7 @@ class Engine:
                     requested_s, advanced, remaining, tuple(committed),
                     f"{type(exc).__name__}: {exc}")
             committed.extend(ordered)
+            opportunities = leg.opportunities or opportunities
             if dt > 0.0:
                 advanced += dt
                 remaining -= dt

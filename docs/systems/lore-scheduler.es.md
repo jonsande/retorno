@@ -13,6 +13,18 @@
 
 # Scheduler de lore, arcos y singles
 
+## Coordinación ordinaria interna TEMP-01B2D1
+
+`run_lore_scheduler_tick()` conserva su contrato productivo de invocación.
+El coordinador causal ordinario interno puede invocar por separado sus partes
+forzada y periódica: `next_non_forced_eval_t` vencido es una frontera G, y
+la evaluación forzada ocurre una sola vez al finalizar la petición exterior.
+Una subdivisión por trabajo o electricidad no añade tiradas forzadas ni
+búsquedas o asignaciones. Estos efectos permanecen dentro de la transacción
+candidata; descartar el tramo descarta contenido, RNG, conocimiento y eventos.
+En empate, el orden es llegada, trabajo y evaluación narrativa programada.
+El rediseño amplio de oportunidades narrativas sigue pendiente.
+
 ## Disponibilidad bilingüe de salvage — P5c
 
 `_assign_piece_to_node()` prepara conjuntamente EN y ES cuando los recursos

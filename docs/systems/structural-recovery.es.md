@@ -6,6 +6,17 @@
 
 # Recuperación estructural F-DEAD-01 — 4D-3e5
 
+## Coordinación ordinaria interna TEMP-01B2D1
+
+La evaluación general de `advance_recovery_plans()` sigue siendo una
+oportunidad al final de la petición exterior del coordinador causal
+ordinario interno. Una llegada real invoca por separado la ruta existente
+`ensure_exploration_recovery()`, incluido su avance de planes y reintento de
+radio. Los cortes de trabajo o electricidad no crean oportunidades generales
+adicionales. Ambas rutas se ejecutan dentro de la transacción candidata; un
+tramo fallido no publica planes, generación, RNG ni eventos. El contrato
+actual de recuperación no introduce una fecha independiente de plan.
+
 ## Presentación y desarrollo — 4D-3e5a
 
 La selección interna no es conocimiento de la nave (`C-DATA-004`). `status` y

@@ -2203,14 +2203,20 @@ def _evaluate_non_forced_pieces(state, piece_entries: list[dict]) -> None:
         _assign_piece_to_node(state, piece_entry, selected)
 
 
-def run_lore_scheduler_tick(state) -> None:
+def run_lore_scheduler_tick(
+    state, *, evaluate_forced: bool = True, evaluate_non_forced: bool = True,
+) -> None:
     sync_node_pools_for_known_nodes(state)
     close_windows_for_visited_nodes(state)
     recompute_all_node_completion(state)
 
     pieces = _iter_all_pieces(state)
-    _evaluate_forced_pieces(state, pieces)
+    if evaluate_forced:
+        _evaluate_forced_pieces(state, pieces)
 
+    if not evaluate_non_forced:
+        recompute_all_node_completion(state)
+        return
     if not getattr(Balance, "LORE_SCHEDULER_ENABLED", True):
         return
 

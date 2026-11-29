@@ -1,9 +1,9 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **selector B2A, tramo desechable B2B y coordinador transaccional
-interno B2C implementados; coordinación de oportunidades B2D y activación
-productiva pendientes**.
+Estado: **selector B2A, tramo desechable B2B, coordinador transaccional B2C
+y oportunidades narrativas, radiofónicas y de recuperación B2D1 implementados
+en la vía interna; activación productiva pendiente**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -348,7 +348,7 @@ puede guardar el estado confirmado y reanudar desde `remaining_s`; tras un
 bloqueo no se recurre al integrador histórico.
 
 B2B puede recibir eventos de funciones que también los añaden internamente.
-Antes de publicar, B2C combina esos registros con los eventos devueltos por
+Antes de publicar, B2C registra esas inserciones y las combina con los eventos devueltos por
 el tramo según su secuencia monótona, registra cada uno una sola vez y
 conserva el límite del historial reciente. Los candidatos descartados no
 publican eventos. El resultado solo contiene eventos de tramos confirmados.
@@ -359,9 +359,9 @@ Las [pruebas dirigidas B2C](../../tests/test_temp_01b2c.py) cubren los cuatro
 escenarios de la sonda ordinaria, ETA cero, colas, empates con llegada, fallo
 de emergencia, fronteras próximas de pocos ULP, reparación pasiva,
 guardado/carga, fallos inyectados en cada fase, reintento y orden de eventos.
-Una partida sandbox nueva y sin simplificar se bloquea antes del primer
-tramo positivo por la oportunidad narrativa pendiente, sin alterar estado
-ni tiempo. Es un límite previsto de B2B, no disponibilidad productiva. Una
+Una partida sandbox nueva y sin simplificar **al validar B2C** se bloqueaba
+antes del primer tramo positivo por la oportunidad narrativa pendiente, sin
+alterar estado ni tiempo. B2D1 eliminó después ese bloqueo concreto. Una
 medición local breve (12 estados sintéticos nuevos por caso, petición de
 10 segundos) obtuvo medianas de **3,0 ms sin trabajos** y **6,9 ms con un
 trabajo de 2 segundos** (dos tramos). Son tiempos diagnósticos, no un
@@ -372,9 +372,7 @@ y la reparación de motores en inercia. La sonda ordinaria histórica sigue
 reproduciendo sus cuatro defectos esperados dependientes de la subdivisión;
 B2C no ha sustituido esa vía. No se ejecutó la suite general.
 
-**Prerequisitos de activación B2D:** coordinar las oportunidades narrativas,
-radiofónicas y de recuperación estructural en instantes semánticos sin
-repetirlas por cada corte; contabilizar la edad de alertas y el mantenimiento
+**Prerequisitos restantes de activación B2D:** contabilizar la edad de alertas y el mantenimiento
 restante dependiente de llamadas; prever o bloquear de forma conservadora las
 transiciones eléctricas, de desgaste, supervivencia y drones antes de
 cruzarlas. La vía rápida segura deberá usar la misma semántica causal y el
@@ -385,6 +383,89 @@ ambigüedad B1A de reparación durante navegación física y los cambios amplios
 de dominios G/P, relojes externos independientes y propagación radiofónica
 pertenecen a trabajos posteriores TEMP-01C/D/E/F cuando no bloqueen una
 transición productiva concreta.
+
+### Oportunidades semánticas B2D1 en la vía interna
+
+El coordinador B2C pasa a cada candidato un contexto de oportunidades que solo
+se actualiza al confirmar el tramo. El selector B2A admite cortes G positivos
+para la evaluación narrativa periódica programada y para el comienzo de la
+ventana de una emisión radiofónica **conocida y pendiente** cuando el receptor
+y las condiciones espaciales y de contenido la admiten; no añade cortes si
+esas fechas son irrelevantes. Una
+evaluación narrativa vencida al inicio se resuelve tras los trabajos ETA cero,
+sin adelantar el reloj. En una frontera positiva, el orden es integración
+continua, llegada, riesgo/finalización de trabajos y colas, evaluación
+narrativa programada, recuperación motivada por llegada y captura de radio
+conocida. Al terminar la petición exterior se ejecuta una vez la evaluación
+narrativa forzada, seguida de `advance_recovery_plans()` general y un solo
+`retry_radio_opportunities()` completo. La invocación productiva normal del
+planificador narrativo conserva las dos evaluaciones; B2D1 usa sus parámetros
+opcionales solo en la vía interna. La llegada conserva
+`ensure_exploration_recovery(..., "arrival")`, que incluye su propio avance
+de planes y reintento de radio. Los cortes de trabajos o electricidad no
+añaden búsquedas radiofónicas, pases generales de planes ni evaluaciones
+narrativas forzadas.
+
+La captura de emisiones conocidas reutiliza `capture_radio_opportunity()` y
+responde al inicio de ventana o a cambios de admisión efectiva de cada emisión
+pendiente. La firma usa la comprobación productiva
+`radio_block_reason(state, opportunity)`, incluidas las restricciones
+espaciales, de acoplamiento y contenido. Si una recepción modifica la
+admisión de otra emisión en el mismo instante, el coordinador reevalúa en
+orden determinista de claves hasta que no queda ninguna identidad recién
+admisible; cada identidad se intenta como máximo una vez por invocación,
+con una guarda finita. Una admisión rechazada sin cambios no se reintenta por
+cada corte computacional. La recuperación de llegada y la captura de una
+emisión conocida invalidan el corte anterior aunque la rutina no devuelva
+un evento de recepción. Un cambio no previsto del régimen del receptor dentro del tramo
+bloquea y revierte explícitamente el candidato. Las emisiones aún no
+descubiertas conservan el presupuesto de búsqueda por llamada exterior;
+la intersección completa de trayectoria y ventana, y la recepción durante
+hibernación, pertenecen a trabajos radiofónicos posteriores. La recuperación
+estructural no tiene fecha independiente según su contrato actual: la
+reevaluación general ocurre una vez por petición exterior terminada, y la
+llegada usa su ruta específica. Si falla un tramo posterior, solo persisten
+los efectos ya confirmados; la reanudación no repite evaluaciones periódicas
+ni capturas registradas.
+
+B2C registra cada inserción en el historial de eventos del candidato antes
+de que el límite de 50 entradas pueda expulsarla, combina ese registro con
+los eventos devueltos por el tramo y publica IDs únicos en orden de creación.
+Así incluye rutinas que registran internamente múltiples eventos sin depender
+solo del historial reciente. El registro se descarta con el candidato fallido.
+Ni el candidato oculto ni una emisión no recibida divulgan conocimiento.
+
+Las [pruebas B2D1](../../tests/test_temp_01b2d1.py) cubren fechas iniciales y
+futuras, empates, independencia del número de cortes, radio local y ventanas
+conocidas, recuperación general y por llegada, más de 50 eventos internos,
+rollback, reanudación parcial y variación de mundo oculto. Una partida nueva
+completa de prueba avanza **30 segundos G** superando la oportunidad narrativa
+inicial sin nuevo bloqueo. Esta sonda breve no demuestra preparación
+productiva: B2D2/D3 conservan la edad de alertas y las transiciones
+eléctricas, de desgaste, supervivencia y drones aún no modeladas. La vía
+ordinaria histórica y la navegación física productiva no cambian.
+
+Validación dirigida: **39 pruebas superadas** en B2D1/B2C tras el ajuste
+final de admisión radiofónica; **59 superadas** en el grupo B2B/B2A/trabajos/
+navegación sin cambios durante esta intervención; **29 superadas** en pruebas
+de navegación física directamente relacionadas y **13 superadas** en casos
+seleccionados del smoke de recuperación estructural. Pasaron el smoke de
+narrativa y 43 grupos del smoke de radio espacial y temporal. Los scripts
+completos de recuperación estructural y exploración se detienen en aserciones
+heredadas sobre `ship.in_transit` tras Travel físico; quedan fuera de esta
+vía interna y sujetos a QA-01. La sonda ordinaria histórica conservó sus
+cuatro defectos conocidos dependientes de subdivisión y la reparación pasiva
+independiente del número de llamadas. No se ejecutaron suite general ni
+benchmarks extensos.
+
+**Validación dirigida B2D1-F:** pasaron 46 pruebas B2D1/B2C tras corregir la
+admisión efectiva, los 43 grupos del smoke de radio espacial y temporal y
+los 18 grupos de comunicaciones pasivas. Los casos añadidos cubren una
+restricción de contenido liberada durante o después de una ventana finita,
+liberación discreta, restricciones sin cambios, emisiones dependientes,
+invalidación sin evento, rollback y reanudación, y presupuesto exterior de
+búsqueda inalterado. B2D2 y el trabajo radiofónico posterior quedan fuera de
+esta corrección.
 
 ## Orden causal propuesto para un intervalo ordinario
 

@@ -13,6 +13,18 @@
 
 # Lore scheduler, arcs, and singles
 
+## TEMP-01B2D1 internal ordinary coordination
+
+`run_lore_scheduler_tick()` retains its existing productive call contract.
+The internal ordinary causal coordinator may invoke its forced and periodic
+parts separately: a due `next_non_forced_eval_t` is a G frontier, while the
+forced evaluation occurs once at the end of the outer request. A job or
+electrical subdivision adds neither an extra forced roll nor an extra
+search/placement. These effects remain inside the candidate transaction;
+discarding a leg also discards content, RNG, knowledge and events. Arrival,
+job and scheduled-lore ties resolve in that order. The wider narrative
+opportunity redesign remains separate work.
+
 ## Bilingual salvage availability — P5c
 
 `_assign_piece_to_node()` prepares EN and ES together when resolved resources
