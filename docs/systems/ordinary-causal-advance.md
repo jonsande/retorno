@@ -1,7 +1,8 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B1C phase extraction implemented; B2 causal slicing pending**.
+Status: **B2A read-only ordinary boundary selection implemented; B2B/C causal
+integration and transactions pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -171,6 +172,69 @@ The existing job primitives supply most *discrete* mechanics:
 | `_resolve_job_interval` | One-use interruption, risk and effect resolution in scheduler order. It must run after continuous effects for the interval and at the true boundary timestamp. Risk semantics across subdivisions still need a decision. |
 | `_begin_physical_job_slice` | Model for zero-ETA closure and reactivation at the same instant. Reuse the shared scheduler logic; do not call the entire physical travel integrator for rest. |
 
+### B2A selector contract
+
+[`Engine._select_ordinary_boundary`](../../src/retorno/core/engine.py) is an
+internal, read-only forecast for rest and legacy local transit. It accepts a
+candidate `GameState`, a remaining **local G duration**, and a fresh causal
+`_JobInterval` returned by `_begin_job_interval` on that same candidate.
+Preparation can activate/interrupt jobs and draw the one persistent emergency
+threshold, so it belongs to a future staged transaction; the selector never
+performs preparation. Optional electrical zero-limit markers and previously
+seen zero selections are scoped to the current candidate instant. It rejects
+a stale/resolved interval or a physical-navigation state.
+
+The result reuses `BoundarySelection` and `TemporalLimit`: selected local G
+duration, corresponding G endpoint and accumulated P, ordered `causes`,
+conditional `deferred` limits, and a re-evaluation flag. A zero duration is
+an **instantaneous** cut requiring resolution without clock advancement; a
+positive duration must move both representable G and P clocks. Repeating an
+unresolved zero signature raises `TemporalResolutionError`. The new
+`select_duration_boundary` utility in `nav_coordinator` compares local
+durations exactly. Distinct positive ETA/failure cuts a few ULP apart are not
+grouped because their absolute G dates round together. An unrepresentable
+positive cut blocks; the B1C-F2 arithmetic-tail rule remains a separate
+post-commit rule in `GameLoop`.
+
+The candidate set contains the requested horizon, `arrival_t` (the one
+necessary absolute-date subtraction for legacy arrival), RUNNING job ETAs,
+read-only emergency-failure cuts, existing `power_limits` from the current
+electrical/charging snapshot converted from P using the pre-arrival constant
+proper-time rate, and deployed-drone idle-drain return-reserve cuts. Exact
+ties retain input order: arrival before jobs, stable prepared-job order, and
+failure before completion for the same job. Queued/confirmation-held jobs
+have no completion duration until preparation makes them runnable. Drone
+reserve assumes fixed drain and return requirement; a job's discrete battery
+cost is reconsidered at its own completion. No resources, RNG, events,
+knowledge or public output are changed by selection.
+
+**B2B consumer contract:** inside a candidate transaction, prepare jobs,
+settle zero-time work and electrical regulation, then select a positive leg.
+Integrate clocks, electricity with the *pre-completion* job load, wear and
+other continuous effects only to that cut. Debit timers by the committed G
+duration. At the endpoint settle continuous thresholds, arrival, failures
+and jobs in their approved order; revalidate work after arrival, activate
+new queues and reforecast. Publish a leg only after validation; retain
+earlier committed legs if a later candidate fails. Do not invoke narrative,
+radio, maintenance or RNG opportunities once per extra slice. With no
+relevant cut, retain the existing one-call ordinary fast path.
+
+This selector does **not** predict state changes caused by load shedding,
+job effects, bay eligibility, passive-repair resources, autorecall creation,
+survival, radio windows or narrative opportunities. Electrical zero checks
+must be resolved on the candidate and the snapshot rebuilt; later changed
+conditions require reforecast or an explicit technical block. `deferred`
+only describes limits supplied with unknown time, not all unmodeled
+phenomena. B2B/C must establish these guards before using the selector in
+productive advancement. B2A leaves `_tick_interval` and physical navigation
+unchanged. The ordinary probe still shows the four known job/arrival/power/
+queue chunk differences and equal passive-repair results.
+
+B2A focused validation: 151 tests and 14 subtests passed across the selector,
+job risk and scheduling, B1C/F2, power, and proper-time electrical regressions.
+The ordinary probe completed with the same four pending differences; no
+general suite was run for B2A.
+
 ## Proposed causal order for an ordinary interval
 
 1. At the current instant, prepare eligible jobs in a candidate transaction.
@@ -179,7 +243,7 @@ The existing job primitives supply most *discrete* mechanics:
    a status/event/queue change on each pass or report a technical block.
 2. Forecast the earliest positive limit among running-job completion,
    legacy arrival, existing drone-reserve/electrical cuts, and the requested
-   horizon. Select all limits within the shared numerical tolerance. A future
+   horizon. Select only exactly coincident local durations. A future
    P job ETA converts to a G instant through the active trajectory; at rest
    P=G, and legacy fixed-speed travel has a constant proper-time factor on
    each side of arrival. Reforecast after any load, status or phase change.

@@ -1,7 +1,8 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **extracción de fases B1C implementada; subdivisión causal B2 pendiente**.
+Estado: **selector ordinario de solo lectura B2A implementado; integración
+causal y transacciones B2B/C pendientes**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -182,6 +183,73 @@ Las funciones de trabajos existentes aportan casi toda la mecánica
 | `_resolve_job_interval` | Resuelve interrupciones, riesgos y efectos una sola vez en orden del planificador. Debe ejecutarse tras los efectos continuos del tramo y en la fecha real de la frontera. Falta decidir el riesgo entre subdivisiones. |
 | `_begin_physical_job_slice` | Modelo para cerrar trabajos de ETA cero y reactivar colas en el mismo instante. Reutilizar la lógica compartida, sin ejecutar el integrador físico completo para el reposo. |
 
+### Contrato del selector B2A
+
+[`Engine._select_ordinary_boundary`](../../src/retorno/core/engine.py) es una
+previsión interna y de solo lectura para reposo y tránsito local legacy.
+Recibe un `GameState` candidato, la **duración G local** restante y un
+`_JobInterval` causal reciente devuelto por `_begin_job_interval` sobre ese
+mismo candidato. La preparación puede activar o interrumpir trabajos y
+generar el único umbral persistente de riesgo, así que pertenecerá a una
+transacción preparada; el selector nunca la ejecuta. Los marcadores opcionales
+de límites eléctricos instantáneos y las selecciones cero ya vistas se
+limitan a ese instante candidato. Rechaza un intervalo obsoleto o resuelto y
+un estado de navegación física.
+
+El resultado reutiliza `BoundarySelection` y `TemporalLimit`: duración G
+local elegida, extremo G y P acumulado, `causes` ordenadas, límites
+condicionales `deferred` y marca de reevaluación. La duración cero es una
+frontera **instantánea** que exige resolución sin adelantar el reloj; una
+duración positiva debe mover los relojes G y P de forma representable. La
+repetición de una firma cero sin resolver produce `TemporalResolutionError`.
+La nueva utilidad `select_duration_boundary` de `nav_coordinator` compara
+duraciones locales exactamente. No agrupa ETA y fallos positivos separados
+por pocos ULP aunque redondeen a la misma fecha G absoluta. Un corte positivo
+no representable bloquea; la regla de resto aritmético B1C-F2 sigue siendo
+una regla separada y posterior a la confirmación en `GameLoop`.
+
+Los candidatos son el horizonte pedido, `arrival_t` (la única resta necesaria
+de fecha absoluta para la llegada legacy), ETA de trabajos RUNNING, fallos
+previsibles de emergencia, `power_limits` de la fotografía eléctrica y de
+recarga actual convertidos desde P mediante el factor propio constante previo
+a la llegada, y el corte de reserva por consumo inactivo de drones desplegados.
+Los empates exactos conservan el orden de entrada: llegada antes que trabajos,
+orden estable de trabajos preparados y fallo antes de finalización del mismo
+trabajo. Los trabajos en cola o pendientes de confirmación carecen de ETA de
+finalización hasta ser ejecutables. La reserva supone consumo y requisito de
+retorno constantes; el coste discreto de un trabajo se reconsidera al
+terminarlo. La selección no cambia recursos, RNG, eventos, conocimiento ni
+salida pública.
+
+**Contrato para B2B:** dentro de la transacción candidata, preparar trabajos,
+resolver trabajos de tiempo cero y regulación eléctrica, y seleccionar un
+tramo positivo. Integrar relojes, electricidad con la carga de trabajos
+*anterior a su finalización*, desgaste y otros efectos continuos solo hasta
+ese corte. Descontar ETA por la duración G confirmada. En el extremo,
+resolver umbrales continuos, llegada, fallos y trabajos en el orden aprobado;
+revalidar trabajos tras la llegada, activar nuevas colas y volver a prever.
+Publicar cada tramo solo tras validarlo y conservar los tramos anteriores si
+falla uno posterior. No repetir oportunidades narrativas, de radio,
+mantenimiento ni RNG por cada subdivisión. Sin cortes relevantes, conservar
+la vía ordinaria rápida de una sola llamada.
+
+Este selector **no** prevé cambios de estado causados por deslastre, efectos
+de trabajos, elegibilidad de bahía, recursos de reparación pasiva, creación
+de autorretorno, supervivencia, ventanas de radio u oportunidades narrativas.
+Los controles eléctricos instantáneos deben resolverse en el candidato y
+rehacer la fotografía; los cambios posteriores exigen nueva previsión o
+bloqueo técnico explícito. `deferred` solo describe límites suministrados con
+tiempo desconocido, no todos los fenómenos aún sin modelo. B2B/C deberán
+establecer esas garantías antes de usar el selector en el avance productivo.
+B2A deja intactos `_tick_interval` y la navegación física. La sonda ordinaria
+conserva las cuatro diferencias conocidas de trabajos/llegada/electricidad/
+colas y la equivalencia de reparación pasiva.
+
+Validación dirigida de B2A: 151 pruebas y 14 subpruebas superadas entre el
+selector y las regresiones de riesgo y planificación de trabajos, B1C/F2,
+electricidad y tiempo propio. La sonda ordinaria finalizó con las mismas
+cuatro diferencias pendientes; no se ejecutó la suite general para B2A.
+
 ## Orden causal propuesto para un intervalo ordinario
 
 1. En el instante actual, preparar trabajos elegibles en una transacción
@@ -190,8 +258,8 @@ Las funciones de trabajos existentes aportan casi toda la mecánica
    cada vuelta debe cambiar estado, evento o cola, o informar bloqueo técnico.
 2. Prever el límite positivo más cercano entre final de trabajo RUNNING,
    llegada legacy, cortes eléctricos/de reserva de dron existentes y fin del
-   intervalo pedido. Seleccionar todos los límites dentro de la tolerancia
-   numérica compartida. Una futura ETA P se convierte en instante G sobre
+   intervalo pedido. Seleccionar solo duraciones locales exactamente
+   coincidentes. Una futura ETA P se convierte en instante G sobre
    la trayectoria activa; en reposo P=G y el tránsito legacy tiene factor
    propio constante a cada lado de la llegada. Reprever tras cambios de
    carga, estado o fase.

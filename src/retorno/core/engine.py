@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from retorno.core.temporal import SPEED_OF_LIGHT_KM_S, biological_time_interval, proper_time_interval
 from retorno.core.nav_boundaries import (TemporalLimit, ordinary_wear_rate,
                                          acceleration_available, braking_available)
-from retorno.core.nav_coordinator import select_next_boundary
+from retorno.core.nav_coordinator import select_next_boundary, select_duration_boundary
 from retorno.core.nav_electricity import (battery_energy_after, power_quality_components,
                                          capture_power_snapshot, power_limits, integrate_quality,
                                          resolve_electrical_limit,
@@ -5328,6 +5328,70 @@ class Engine:
                     if (cut := self._next_emergency_failure_s(
                         state.jobs.jobs[key])) is not None]
         return min(etas + failures) if etas or failures else None
+
+    def _select_ordinary_boundary(
+        self, state: GameState, horizon_s: float, interval: _JobInterval, *,
+        resolved_electrical: frozenset = frozenset(),
+        seen_zero_selections: tuple = (),
+    ):
+        """Read-only cut for a prepared ordinary candidate, not a productive tick.
+
+        The caller owns job preparation and zero-time resolution in its future
+        transaction. This forecast never activates a queue or draws risk.
+        """
+        if state.ship.physical_transit is not None:
+            raise ValueError("ordinary selector requires rest or legacy transit")
+        if (interval.state_id != id(state) or not interval.causal
+                or interval.dt_s is not None or interval.resolved):
+            raise ValueError("ordinary selector requires a current prepared job interval")
+        if state.ship.in_transit and state.ship.arrival_t > state.clock.t:
+            beta = (Balance.LOCAL_TRAVEL_SPEED_KM_S / SPEED_OF_LIGHT_KM_S
+                    if state.ship.last_travel_is_local
+                    else state.ship.transit_speed_ly_per_year)
+        else:
+            beta = 0.0
+        proper_rate = proper_time_interval(1.0, beta)
+        limits: list[TemporalLimit] = []
+        if state.ship.in_transit:
+            limits.append(TemporalLimit(
+                "local_arrival", "galactic",
+                max(0.0, state.ship.arrival_t - state.clock.t),
+                validity="legacy_arrival_t"))
+        snapshot = capture_power_snapshot(
+            state, self._compute_p_gen(state), self._compute_load_kw(state))
+        limits.extend(power_limits(snapshot, resolved=resolved_electrical))
+        if not state.os.god_active:
+            rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
+            for drone_id in sorted(state.ship.drones):
+                drone = state.ship.drones[drone_id]
+                if (not drone.autorecall_enabled or drone.status != DroneStatus.DEPLOYED
+                        or self._drone_has_active_job(state, drone_id, JobType.RECALL_DRONE)):
+                    continue
+                reserve = self._drone_return_reserve(state, drone) + 1e-12
+                if drone.battery <= reserve:
+                    until_reserve = 0.0
+                elif rate > 0:
+                    until_reserve = (drone.battery - reserve) / rate
+                else:
+                    continue
+                limits.append(TemporalLimit(
+                    f"drone_return_reserve:{drone_id}", "galactic", until_reserve,
+                    validity="fixed_idle_drain_and_return_reserve"))
+        for key in interval.job_keys:
+            job = state.jobs.jobs[key]
+            if job.status != JobStatus.RUNNING:
+                raise ValueError("prepared job changed status before ordinary forecast")
+            failure = self._next_emergency_failure_s(job)
+            if failure is not None:
+                limits.append(TemporalLimit("job_failure", "galactic", failure,
+                                            job_id=key, validity="running_emergency_exposure"))
+            limits.append(TemporalLimit("job_completion", "galactic",
+                                        max(0.0, job.eta_s), job_id=key,
+                                        validity="running_if_uninterrupted"))
+        return select_duration_boundary(
+            state.clock.t, state.clock.ship_elapsed_s, horizon_s, tuple(limits),
+            proper_per_galactic_s=proper_rate,
+            seen_zero_selections=seen_zero_selections)
 
     def _advance_job_timers(self, state: GameState, interval: _JobInterval, dt: float) -> None:
         """Debit G ETA and emergency exposure; effects wait for resolution."""

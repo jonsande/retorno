@@ -1,4 +1,4 @@
-"""Pure selection of the next physical navigation boundary; no game-state writes."""
+"""Pure selection of causal time boundaries; no game-state writes."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -50,6 +50,68 @@ def _zero_signature(selection: BoundarySelection) -> tuple[float, tuple[Temporal
                 if cause.at_galactic_s == selection.at_galactic_s
                 and cause.limit.kind != "requested_horizon")
     return (selection.at_galactic_s, due) if due else None
+
+
+def select_duration_boundary(
+    now_galactic_s: float,
+    now_proper_s: float,
+    horizon_galactic_s: float,
+    limits: tuple[TemporalLimit, ...],
+    *,
+    proper_per_galactic_s: float = 1.0,
+    seen_zero_selections: tuple[BoundarySelection, ...] = (),
+) -> BoundarySelection:
+    """Select exact local-duration cuts in a constant-rate ordinary leg.
+
+    ``limits`` is already ordered for endpoint resolution. Its positive
+    durations are never reconstructed by subtracting absolute G dates or
+    grouped by an absolute-clock tolerance. This is a read-only sibling of
+    the physical profile selector and uses the same limit/result records.
+    """
+    if (not math.isfinite(now_galactic_s) or not math.isfinite(now_proper_s)
+            or not math.isfinite(horizon_galactic_s) or horizon_galactic_s < 0
+            or not math.isfinite(proper_per_galactic_s)
+            or not 0 < proper_per_galactic_s <= 1):
+        raise ValueError("invalid ordinary boundary clock, horizon or proper-time rate")
+    requested_end = now_galactic_s + horizon_galactic_s
+    if not math.isfinite(requested_end):
+        raise ValueError("requested horizon exceeds floating-point range")
+    if horizon_galactic_s > 0 and requested_end == now_galactic_s:
+        raise TemporalResolutionError("positive horizon is below galactic clock resolution")
+
+    horizon = TemporalLimit("requested_horizon", "galactic", horizon_galactic_s,
+                            validity="requested")
+    candidates: list[tuple[TemporalLimit, float]] = [(horizon, horizon_galactic_s)]
+    deferred: list[TemporalLimit] = []
+    for limit in limits:
+        _validate_limit(limit)
+        if limit.time_s is None:
+            deferred.append(limit)
+            continue
+        duration = (limit.time_s if limit.domain == "galactic"
+                    else limit.time_s / proper_per_galactic_s)
+        if not math.isfinite(duration):
+            raise ValueError("ordinary limit exceeds floating-point range")
+        if duration <= horizon_galactic_s:
+            candidates.append((limit, duration))
+    advance = min(duration for _, duration in candidates)
+    endpoint = now_galactic_s + advance
+    if advance > 0 and endpoint == now_galactic_s:
+        raise TemporalResolutionError("positive ordinary cut is below galactic clock resolution")
+    proper_endpoint = now_proper_s + advance * proper_per_galactic_s
+    if advance > 0 and proper_endpoint == now_proper_s:
+        raise TemporalResolutionError("positive ordinary cut is below proper clock resolution")
+    causes = tuple(BoundaryCause(limit, endpoint)
+                   for limit, duration in candidates if duration == advance)
+    selection = BoundarySelection(
+        endpoint, advance, proper_endpoint, causes, tuple(deferred),
+        any(cause.limit.kind != "requested_horizon" for cause in causes),
+    )
+    signature = _zero_signature(selection)
+    if signature is not None and any(_zero_signature(previous) == signature
+                                     for previous in seen_zero_selections):
+        raise TemporalResolutionError("repeated zero boundary requires resolution or a fresh snapshot")
+    return selection
 
 
 def select_next_boundary(
