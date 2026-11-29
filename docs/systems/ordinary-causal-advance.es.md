@@ -1,8 +1,8 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **selector ordinario de solo lectura B2A implementado; integración
-causal y transacciones B2B/C pendientes**.
+Estado: **selector B2A y tramo sobre candidato desechable B2B implementados;
+integración productiva transaccional B2C y coordinación de oportunidades B2D pendientes**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -221,7 +221,7 @@ retorno constantes; el coste discreto de un trabajo se reconsidera al
 terminarlo. La selección no cambia recursos, RNG, eventos, conocimiento ni
 salida pública.
 
-**Contrato para B2B:** dentro de la transacción candidata, preparar trabajos,
+**Contrato para B2B/B2C:** dentro de la transacción candidata, preparar trabajos,
 resolver trabajos de tiempo cero y regulación eléctrica, y seleccionar un
 tramo positivo. Integrar relojes, electricidad con la carga de trabajos
 *anterior a su finalización*, desgaste y otros efectos continuos solo hasta
@@ -249,6 +249,75 @@ Validación dirigida de B2A: 151 pruebas y 14 subpruebas superadas entre el
 selector y las regresiones de riesgo y planificación de trabajos, B1C/F2,
 electricidad y tiempo propio. La sonda ordinaria finalizó con las mismas
 cuatro diferencias pendientes; no se ejecutó la suite general para B2A.
+
+### Tramo B2B sobre candidato desechable
+
+[`Engine._advance_ordinary_causal_candidate`](../../src/retorno/core/engine.py)
+avanza como máximo un tramo positivo elegido por B2A sobre un **candidato
+desechable propiedad del invocador** y devuelve la selección y los eventos.
+No lo llaman `Engine.tick`, `GameLoop` ni el integrador físico. No clona,
+confirma ni revierte el estado; ante cualquier excepción o
+`OrdinaryCausalBlocked`, el invocador debe desechar el candidato. Un
+horizonte solicitado de cero solo resuelve trabajos instantáneos, sin crear
+avance ficticio de los relojes.
+
+`_settle_ordinary_causal_instant` resuelve una llegada legacy vencida antes
+de los trabajos, prepara los elegibles mediante `_begin_job_interval`,
+resuelve ETA o riesgo cero con el temporizador y resolutor compartidos, y
+repite para las colas recién elegibles. Ejecuta la regulación eléctrica de
+duración cero, revalida trabajos si cambia el estado operativo, vincula los
+límites matemáticos cero ya tratados a la fotografía actual y atiende una
+decisión de reserva de retorno de drones vencida y el aviso inmediato de
+batería. Tiene un límite finito de progreso. Antes del tramo positivo, la
+unidad bloquea límites diferidos y condiciones conocidas todavía no
+coordinadas de supervivencia, narrativa, radio, recuperación y bus eléctrico.
+
+La duración G positiva elegida alimenta `_advance_ordinary_clocks`; su
+duración P efectiva alimenta la fase eléctrica y de desgaste ordinaria
+existente y las oportunidades B1A de reparación pasiva. Esa fase se ejecuta
+**antes** de los efectos terminales del trabajo, por lo que un trabajo activo
+aporta todo su consumo hasta su corte de finalización o fallo. La misma
+duración G se descuenta una sola vez mediante `_advance_job_timers`, incluida
+la exposición B1B al riesgo. Los controles de umbrales continuos preceden
+a la llegada; la llegada se resuelve antes del planificador de trabajos,
+que da prioridad al fallo frente a la finalización del mismo trabajo. La
+unidad activa después las colas nuevas y cierra sucesores de tiempo cero en
+el mismo instante G. Registra los eventos devueltos una sola vez en el
+candidato. Cada llamada siguiente vuelve a preparar y prever; un efecto de
+trabajo que cambie la demanda no reutiliza la decisión eléctrica antigua.
+`causes` describe coincidencias, pero no determina por sí sola el orden de
+resolución de efectos distintos.
+
+La unidad bloquea si cambia un estado operativo, se alcanza el límite del
+casco o cambia el estado de un dron dentro de un tramo sin un corte ordinario
+seguro. También bloquea antes de integrar una fecha narrativa conocida, un
+registro de radio pendiente, un plan de recuperación, un estado crítico de
+supervivencia, una alerta de bus eléctrico o un cruce de batería baja de un
+dron desplegado aún sin previsión. Son guardas conservadoras: no
+constituyen previsiones completas de desgaste, radiación, gracia de soporte
+vital, descubrimiento radiofónico ni todas las condiciones de drones. En
+particular, se rechaza un deslastre de extremo que cambie el estado de un
+sistema antes que atribuir desgaste o reparación previos a las condiciones
+posteriores. El candidato bloqueado debe desecharse; B2C deberá publicar
+solo tramos validados, conciliar restos aritméticos locales sin omitir
+trabajos reales y conservar el progreso ya confirmado. B2D deberá coordinar
+narrativa, radio, recuperación estructural, edad de alertas y demás
+oportunidades de la llamada externa, y ampliar los cortes o las guardas para
+transiciones aún no modeladas. La ambigüedad B1A de reparación en navegación
+física tras cambios eléctricos sigue siendo independiente.
+
+Si una suma de coma flotante sitúa el reloj G absoluto en la llegada legacy
+aunque la **duración local** elegida sea menor, el candidato bloquea en vez
+de declarar la llegada. El temporizador compartido también conserva una ETA
+positiva ante un corte próximo; B2C deberá conciliar los restos aritméticos
+sin convertirlos en trabajo ni transiciones anticipadas.
+
+Validación dirigida B2B: **174 pruebas y 14 subpruebas superadas**, incluidas
+23 pruebas nuevas sobre candidatos, regresiones de trabajos, electricidad y
+reparación, y casos de relojes avanzados. La sonda ordinaria histórica aún
+presenta sus cuatro resultados pendientes dependientes de la subdivisión;
+B2B no está conectado a esa vía. No se ejecutó la suite general ni benchmarks
+para B2B.
 
 ## Orden causal propuesto para un intervalo ordinario
 

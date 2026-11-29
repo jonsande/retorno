@@ -1,8 +1,8 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2A read-only ordinary boundary selection implemented; B2B/C causal
-integration and transactions pending**.
+Status: **B2A selector and B2B disposable-candidate leg implemented; B2C
+transactional productive integration and B2D opportunity coordination pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -208,7 +208,7 @@ reserve assumes fixed drain and return requirement; a job's discrete battery
 cost is reconsidered at its own completion. No resources, RNG, events,
 knowledge or public output are changed by selection.
 
-**B2B consumer contract:** inside a candidate transaction, prepare jobs,
+**B2B/B2C consumer contract:** inside a candidate transaction, prepare jobs,
 settle zero-time work and electrical regulation, then select a positive leg.
 Integrate clocks, electricity with the *pre-completion* job load, wear and
 other continuous effects only to that cut. Debit timers by the committed G
@@ -234,6 +234,69 @@ B2A focused validation: 151 tests and 14 subtests passed across the selector,
 job risk and scheduling, B1C/F2, power, and proper-time electrical regressions.
 The ordinary probe completed with the same four pending differences; no
 general suite was run for B2A.
+
+### B2B disposable-candidate leg
+
+[`Engine._advance_ordinary_causal_candidate`](../../src/retorno/core/engine.py)
+advances at most one positive B2A-selected leg on a **caller-owned disposable
+candidate** and returns its selection and events. It is not called by
+`Engine.tick`, `GameLoop` or the physical integrator. It does not clone,
+commit or roll back a state; a caller must discard the candidate after any
+exception or `OrdinaryCausalBlocked`. A zero requested horizon only settles
+instantaneous work and returns without fictitious clock advancement.
+
+`_settle_ordinary_causal_instant` applies a due legacy arrival before work,
+prepares eligible jobs through `_begin_job_interval`, resolves zero ETA or
+zero hazard with the shared one-use timer/resolver, and repeats for newly
+eligible queues. It performs zero-duration electrical regulation, revalidates
+jobs if regulation changes operating states, binds processed mathematical
+zero limits to the current snapshot, and handles a due drone return-reserve
+decision and immediate battery alert. It has a finite progress guard. Before
+a positive leg, the unit rejects deferred limits and known uncoordinated
+survival, narrative, radio, recovery and power-bus conditions.
+
+The selected positive G duration drives `_advance_ordinary_clocks`; its
+actual P duration drives the existing ordinary electrical and wear stage and
+the B1A passive-repair opportunities. That stage runs **before** terminal
+job effects, so a running job contributes its full power draw until its
+completion or failure cut. The same G duration is debited once through
+`_advance_job_timers`, including B1B hazard exposure. Continuous threshold
+checks precede arrival; arrival is resolved before the shared job resolver,
+which gives failure priority over completion for the same job. The unit then
+activates new queues and closes zero-time successors at that same G instant.
+It records returned events once on the candidate. Each subsequent call
+prepares and forecasts afresh, so job effects that change demand cannot
+reuse an old electrical decision. `causes` describes coincidences; it does
+not itself define the order of unlike effects.
+
+The unit blocks if an operating-state change, hull floor or drone status
+change occurs inside a leg without a corresponding safe ordinary cut. A
+known narrative deadline, pending radio record, recovery plan, critical
+survival state, power-bus alert or unforecast deployed-drone low-battery
+crossing also blocks before duration integration.
+These guards are conservative: they do not establish complete forecasts for
+system wear, radiation, life-support grace, radio discovery or all drone
+conditions. In particular, endpoint electrical shedding that changes a
+system state is rejected rather than crediting pre-shed wear or repair to
+post-shed conditions. A blocked candidate must be discarded; B2C must
+publish only independently validated legs, reconcile local arithmetic tails
+without skipping real work, and retain earlier committed progress. B2D must
+coordinate narrative, radio, structural recovery, alert ageing and other
+outer-call opportunities, and extend cuts or guards for the remaining
+unmodeled transitions. The B1A physical-navigation repair ambiguity after
+electrical change remains separate.
+
+If floating-point addition lands the absolute G clock on a legacy arrival
+although the selected **local duration** was shorter, the candidate blocks
+instead of declaring arrival. The shared job timer likewise retains positive
+ETA at a nearby cut; B2C must reconcile any remaining arithmetic tail without
+turning it into work or an early transition.
+
+Focused B2B validation: **174 tests and 14 subtests passed**, including 23
+new candidate tests, job/electrical/repair regressions and advanced-clock
+cases. The historical ordinary probe still reports its four pending
+chunk-dependent results; B2B is not wired to that path. No general suite or
+benchmark was run for B2B.
 
 ## Proposed causal order for an ordinary interval
 

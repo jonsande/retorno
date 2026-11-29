@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 from retorno.core.temporal import SPEED_OF_LIGHT_KM_S, biological_time_interval, proper_time_interval
 from retorno.core.nav_boundaries import (TemporalLimit, ordinary_wear_rate,
                                          acceleration_available, braking_available)
-from retorno.core.nav_coordinator import select_next_boundary, select_duration_boundary
+from retorno.core.nav_coordinator import (BoundarySelection, select_next_boundary,
+                                         select_duration_boundary)
 from retorno.core.nav_electricity import (battery_energy_after, power_quality_components,
                                          capture_power_snapshot, power_limits, integrate_quality,
                                          resolve_electrical_limit,
@@ -156,6 +157,18 @@ class _PassiveRepairContext:
     fail_hit: float
     scrap: int
     candidates: tuple[tuple[str, float, float], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _OrdinaryCausalLeg:
+    """One candidate leg; the caller owns isolation, commit and outer opportunities."""
+
+    selection: BoundarySelection
+    events: tuple[Event, ...]
+
+
+class OrdinaryCausalBlocked(RuntimeError):
+    """A candidate needs a causal transition outside the B2B unit's contract."""
 
 
 class Engine:
@@ -5392,6 +5405,156 @@ class Engine:
             state.clock.t, state.clock.ship_elapsed_s, horizon_s, tuple(limits),
             proper_per_galactic_s=proper_rate,
             seen_zero_selections=seen_zero_selections)
+
+    def _settle_ordinary_causal_instant(
+        self, state: GameState, horizon_s: float,
+    ) -> tuple[_JobInterval, BoundarySelection, list[Event]]:
+        """Prepare one candidate and close zero cuts before a positive leg.
+
+        Arrival is settled before work at an exact tie. Regulation is rerun
+        only after a state change; mathematical zero limits are bound to the
+        resulting electrical snapshot. The caller must discard a blocked
+        candidate because this method intentionally has no commit protocol.
+        """
+        events: list[Event] = []
+        attempts = 0
+        max_attempts = 8 + 4 * (len(state.jobs.active_job_ids)
+                                + len(state.ship.systems) + len(state.ship.drones))
+        while attempts < max_attempts:
+            attempts += 1
+            if state.ship.in_transit and state.ship.arrival_t <= state.clock.t:
+                if not self._resolve_ordinary_arrival(state, events):
+                    raise OrdinaryCausalBlocked("ordinary arrival did not resolve")
+                events.extend(ensure_exploration_recovery(state, "arrival"))
+            events.extend(self._update_drone_battery_alerts(state))
+
+            interval, prepared = self._begin_job_interval(state)
+            events.extend(prepared)
+            if self._next_job_completion_s(state, interval) == 0.0:
+                self._advance_job_timers(state, interval, 0.0)
+                finished, resolved = self._resolve_job_interval(state, interval)
+                events.extend(finished)
+                if not resolved:
+                    raise OrdinaryCausalBlocked("zero-time job did not resolve")
+                continue
+
+            systems_before = tuple((key, system.state, system.forced_offline)
+                                   for key, system in state.ship.systems.items())
+            events.extend(self._enforce_distribution_collapse(state))
+            state.ship.power.p_gen_kw = self._compute_p_gen(state)
+            events.extend(self._integrate_power_interval(state, 0.0))
+            systems_after = tuple((key, system.state, system.forced_offline)
+                                  for key, system in state.ship.systems.items())
+            if systems_before != systems_after:
+                continue  # Revalidate jobs after electrical regulation.
+
+            snapshot = capture_power_snapshot(
+                state, self._compute_p_gen(state), self._compute_load_kw(state))
+            resolved = frozenset(resolve_electrical_limit(snapshot, limit)
+                                 for limit in power_limits(snapshot) if limit.time_s == 0.0)
+            selection = self._select_ordinary_boundary(
+                state, horizon_s, interval, resolved_electrical=resolved)
+            if selection.advance_galactic_s > 0.0 or not selection.requires_reevaluation:
+                return interval, selection, events
+            if any(cause.limit.kind.startswith("drone_return_reserve:")
+                   for cause in selection.causes):
+                before = tuple((key, drone.status, drone.autorecall_block_reason)
+                               for key, drone in state.ship.drones.items())
+                active_before = tuple(state.jobs.active_job_ids)
+                events.extend(self._update_drone_battery_alerts(state))
+                after = tuple((key, drone.status, drone.autorecall_block_reason)
+                              for key, drone in state.ship.drones.items())
+                if before != after or tuple(state.jobs.active_job_ids) != active_before:
+                    continue
+            raise OrdinaryCausalBlocked("unresolved instantaneous ordinary boundary")
+        raise OrdinaryCausalBlocked("ordinary zero-time settlement did not progress")
+
+    def _advance_ordinary_causal_candidate(
+        self, state: GameState, horizon_s: float,
+    ) -> _OrdinaryCausalLeg:
+        """Integrate one B2B leg on a caller-owned, disposable candidate.
+
+        This is not called by ``tick`` or ``GameLoop``. No copy or rollback is
+        performed here. B2C will own the transaction and outer-call effects.
+        """
+        if (not math.isfinite(horizon_s) or horizon_s < 0.0
+                or state.ship.physical_transit is not None):
+            raise ValueError("ordinary candidate requires a finite horizon and no physical transit")
+        interval, selection, events = self._settle_ordinary_causal_instant(state, horizon_s)
+        dt = selection.advance_galactic_s
+        if dt == 0.0:
+            for event in events:
+                if not any(existing.event_id == event.event_id for existing in state.events.recent):
+                    self._record_event(state.events, event)
+            return _OrdinaryCausalLeg(selection, tuple(events))
+        if selection.deferred:
+            raise OrdinaryCausalBlocked("ordinary forecast has a deferred causal limit")
+        if (state.os.terminal_lock
+                or any(state.ship.systems.get(key) is None
+                       or state.ship.systems[key].state == SystemState.OFFLINE
+                       for key in ("core_os", "life_support"))):
+            raise OrdinaryCausalBlocked("critical survival transition needs a causal cut")
+        lore_at = state.world.lore_placements.next_non_forced_eval_t
+        if Balance.LORE_SCHEDULER_ENABLED and lore_at <= selection.at_galactic_s:
+            raise OrdinaryCausalBlocked("scheduled narrative opportunity needs an outer cut")
+        distribution = state.ship.systems.get("energy_distribution")
+        if (distribution is not None
+                and distribution.state in {SystemState.DAMAGED, SystemState.CRITICAL}
+                and state.clock.t < Balance.BUS_INSTABILITY_AFTER_S <= selection.at_galactic_s):
+            raise OrdinaryCausalBlocked("power-bus alert needs an ordinary causal cut")
+        if (any(op.status == "pending" for op in state.world.radio_opportunities.values())
+                or state.world.recovery_plans):
+            raise OrdinaryCausalBlocked("radio or recovery opportunity needs outer coordination")
+        idle_rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
+        if idle_rate > 0.0:
+            for drone in state.ship.drones.values():
+                if drone.status != DroneStatus.DEPLOYED or drone.low_battery_warned:
+                    continue
+                low_energy = (self._drone_profile(state, drone).battery_max_effective
+                              * Balance.DRONE_LOW_BATTERY_THRESHOLD)
+                if 0.0 < (drone.battery - low_energy) / idle_rate < dt:
+                    raise OrdinaryCausalBlocked("drone low-battery alert needs a causal cut")
+
+        repair_start = self._passive_repair_context(state)
+        hull_before = state.ship.hull_integrity
+        drone_status_before = {key: drone.status for key, drone in state.ship.drones.items()}
+        systems_before = tuple((key, system.state, system.forced_offline)
+                               for key, system in state.ship.systems.items())
+        moving_dt, moving_dt_ship, dt_ship = self._advance_ordinary_clocks(state, dt)
+        if state.clock.t != selection.at_galactic_s or state.clock.ship_elapsed_s != selection.accumulated_proper_s:
+            raise OrdinaryCausalBlocked("ordinary clocks disagree with the selected cut")
+        p_load, p_gen, quality = self._integrate_ordinary_duration_stage(
+            state, dt, moving_dt, moving_dt_ship, dt_ship, False, None,
+            repair_start, events)
+        systems_after = tuple((key, system.state, system.forced_offline)
+                              for key, system in state.ship.systems.items())
+        if systems_before != systems_after:
+            raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
+        if hull_before > 0.0 and state.ship.hull_integrity == 0.0:
+            raise OrdinaryCausalBlocked("hull floor needs an ordinary causal cut")
+        if any(state.ship.drones[key].status != status
+               for key, status in drone_status_before.items()):
+            raise OrdinaryCausalBlocked("drone state changed inside an ordinary leg")
+        events.extend(self._apply_critical_system_consequences(state, dt))
+        events.extend(self._update_alerts(state, p_load, p_gen, quality))
+        if (state.ship.in_transit and state.clock.t >= state.ship.arrival_t
+                and not any(cause.limit.kind == "local_arrival" for cause in selection.causes)):
+            raise OrdinaryCausalBlocked("local duration did not reach the arrival cut")
+        if any(cause.limit.kind == "local_arrival" for cause in selection.causes):
+            if not self._resolve_ordinary_arrival(state, events):
+                raise OrdinaryCausalBlocked("selected ordinary arrival did not resolve")
+            events.extend(ensure_exploration_recovery(state, "arrival"))
+        self._advance_job_timers(state, interval, dt)
+        finished, _ = self._resolve_job_interval(state, interval)
+        events.extend(finished)
+        # Activate newly unblocked queues and close zero-ETA successors at the
+        # same instant. Their duration and risk start only on the next leg.
+        _, _, terminal_events = self._settle_ordinary_causal_instant(state, 0.0)
+        events.extend(terminal_events)
+        for event in events:
+            if not any(existing.event_id == event.event_id for existing in state.events.recent):
+                self._record_event(state.events, event)
+        return _OrdinaryCausalLeg(selection, tuple(events))
 
     def _advance_job_timers(self, state: GameState, interval: _JobInterval, dt: float) -> None:
         """Debit G ETA and emergency exposure; effects wait for resolution."""
