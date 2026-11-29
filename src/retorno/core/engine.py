@@ -167,6 +167,17 @@ class _OrdinaryCausalLeg:
     events: tuple[Event, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class OrdinaryCausalAdvanceResult:
+    """Committed portion of an internal ordinary request, in local G seconds."""
+
+    requested_s: float
+    advanced_s: float
+    remaining_s: float
+    events: tuple[Event, ...]
+    blocked_reason: str | None = None
+
+
 class OrdinaryCausalBlocked(RuntimeError):
     """A candidate needs a causal transition outside the B2B unit's contract."""
 
@@ -5555,6 +5566,75 @@ class Engine:
             if not any(existing.event_id == event.event_id for existing in state.events.recent):
                 self._record_event(state.events, event)
         return _OrdinaryCausalLeg(selection, tuple(events))
+
+    def _advance_ordinary_causal_interval(
+        self, state: GameState, requested_s: float,
+    ) -> OrdinaryCausalAdvanceResult:
+        """Commit B2B legs independently; never used by productive tick/loop.
+
+        A failed candidate cannot publish state, universe-rule scope, or events.
+        Local durations remain authoritative; an unrepresentable positive tail
+        is reported as blocked rather than credited as elapsed time.
+        """
+        if (not math.isfinite(requested_s) or requested_s < 0.0
+                or state.ship.physical_transit is not None):
+            raise ValueError("ordinary transaction requires a finite horizon and no physical transit")
+        remaining = requested_s
+        advanced = 0.0
+        committed: list[Event] = []
+        zero_legs = 0
+        max_zero_legs = 8 + 4 * (len(state.jobs.active_job_ids)
+                                 + len(state.ship.systems) + len(state.ship.drones))
+        first = True
+        while first or remaining > 0.0:
+            first = False
+            try:
+                with universe_rules_transaction():
+                    serialized = pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL)
+                    staged = pickle.loads(serialized)
+                    first_event_seq = staged.events.next_event_seq
+                    recent_before = tuple(staged.events.recent)
+                    clock_before = staged.clock.t
+                    leg = self._advance_ordinary_causal_candidate(staged, remaining)
+                    dt = leg.selection.advance_galactic_s
+                    if not math.isfinite(dt) or dt < 0.0 or dt > remaining:
+                        raise OrdinaryCausalBlocked("ordinary candidate returned an invalid local duration")
+                    if dt > 0.0 and staged.clock.t <= clock_before:
+                        raise OrdinaryCausalBlocked("ordinary candidate made no representable clock progress")
+                    if dt == 0.0 and remaining > 0.0:
+                        if staged == state:
+                            raise OrdinaryCausalBlocked("ordinary zero-time candidate made no progress")
+                        if zero_legs >= max_zero_legs:
+                            raise OrdinaryCausalBlocked("ordinary zero-time candidates did not settle")
+                    # Some job paths record their event internally. Merge those
+                    # records with returned events by generation sequence, then
+                    # publish exactly once in causal order.
+                    new_events: dict[int, Event] = {}
+                    for event in (*staged.events.recent, *leg.events):
+                        if event.event_id.startswith("E") and event.event_id[1:].isdigit():
+                            sequence = int(event.event_id[1:])
+                            if first_event_seq <= sequence < staged.events.next_event_seq:
+                                new_events.setdefault(sequence, event)
+                    ordered = tuple(new_events[key] for key in sorted(new_events))
+                    staged.events.recent[:] = list(recent_before)
+                    for event in ordered:
+                        self._record_event(staged.events, event)
+                    self._commit_physical_state(state, staged)
+            except Exception as exc:
+                return OrdinaryCausalAdvanceResult(
+                    requested_s, advanced, remaining, tuple(committed),
+                    f"{type(exc).__name__}: {exc}")
+            committed.extend(ordered)
+            if dt > 0.0:
+                advanced += dt
+                remaining -= dt
+                zero_legs = 0
+            else:
+                zero_legs += 1
+            if requested_s == 0.0:
+                break
+        return OrdinaryCausalAdvanceResult(
+            requested_s, advanced, remaining, tuple(committed))
 
     def _advance_job_timers(self, state: GameState, interval: _JobInterval, dt: float) -> None:
         """Debit G ETA and emergency exposure; effects wait for resolution."""

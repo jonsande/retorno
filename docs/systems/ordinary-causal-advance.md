@@ -1,8 +1,9 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2A selector and B2B disposable-candidate leg implemented; B2C
-transactional productive integration and B2D opportunity coordination pending**.
+Status: **B2A selector, B2B disposable-candidate leg and B2C internal
+transactional coordinator implemented; B2D opportunity coordination and
+productive activation pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -278,9 +279,9 @@ These guards are conservative: they do not establish complete forecasts for
 system wear, radiation, life-support grace, radio discovery or all drone
 conditions. In particular, endpoint electrical shedding that changes a
 system state is rejected rather than crediting pre-shed wear or repair to
-post-shed conditions. A blocked candidate must be discarded; B2C must
-publish only independently validated legs, reconcile local arithmetic tails
-without skipping real work, and retain earlier committed progress. B2D must
+post-shed conditions. A blocked candidate is discarded; B2C publishes only
+independently validated legs, reports unresolved local tails without skipping
+real work, and retains earlier committed progress. B2D must
 coordinate narrative, radio, structural recovery, alert ageing and other
 outer-call opportunities, and extend cuts or guards for the remaining
 unmodeled transitions. The B1A physical-navigation repair ambiguity after
@@ -289,14 +290,77 @@ electrical change remains separate.
 If floating-point addition lands the absolute G clock on a legacy arrival
 although the selected **local duration** was shorter, the candidate blocks
 instead of declaring arrival. The shared job timer likewise retains positive
-ETA at a nearby cut; B2C must reconcile any remaining arithmetic tail without
-turning it into work or an early transition.
+ETA at a nearby cut; B2C reports any remaining positive tail without turning
+it into work or an early transition.
 
 Focused B2B validation: **174 tests and 14 subtests passed**, including 23
 new candidate tests, job/electrical/repair regressions and advanced-clock
 cases. The historical ordinary probe still reports its four pending
 chunk-dependent results; B2B is not wired to that path. No general suite or
 benchmark was run for B2B.
+
+### B2C internal transactional coordinator
+
+[`Engine._advance_ordinary_causal_interval`](../../src/retorno/core/engine.py)
+accepts a finite local G duration on a nonphysical state and returns
+`OrdinaryCausalAdvanceResult(requested_s, advanced_s, remaining_s, events,
+blocked_reason)`. It is an **internal, explicit path**: neither `Engine.tick`
+nor `GameLoop.advance_interval` invokes it. Each iteration serializes the
+current committed state into a disposable candidate inside the existing
+`universe_rules_transaction` scope, runs one B2B leg, validates its selected
+duration and representable clock progress, and publishes through the existing
+`_commit_physical_state` stable-owner commit. The next iteration starts from
+the newly committed state. Exceptions in preparation, integration, endpoint
+resolution or publication return a technical block after the current leg is
+discarded. Earlier legs remain committed. The same rule scope isolates its
+call-local mutable configuration dictionary; world records, knowledge,
+resources, RNG counters and events belong to the staged `GameState`.
+
+The coordinator keeps the requested local duration as its remaining budget.
+Only a successfully published positive leg reduces that budget; zero-time
+work may commit but adds no elapsed time. An unrepresentable positive cut or
+tail remains outstanding with a block reason. No absolute-date tolerance
+marks a pending job, risk or arrival as complete. A finite zero-progress guard
+prevents repeated instantaneous candidates. A caller can save the committed
+state and resume from `remaining_s`; the coordinator never falls back to the
+historical integrator after a block.
+
+B2B may receive events from routines that also append them internally. Before
+publication, B2C merges those records with the leg's returned events by their
+monotone event sequence, records each exactly once in generation order, and
+retains the existing recent-event bound. Discarded candidates publish no
+events. The result contains only events from committed legs. The immediate
+`GameState` owners retain their identity, including across partial progress.
+
+The [directed B2C tests](../../tests/test_temp_01b2c.py) cover the four
+ordinary probe scenarios, zero ETA, queue chains, arrival ties, emergency
+failure, nearby ULP boundaries, passive repair, save/reload, injected failure
+at each transaction phase, retry, and event ordering. A full, unsimplified
+sandbox new game currently blocks before its first positive leg at the due
+narrative opportunity; its state and time remain unchanged. This is an
+expected B2B gate, not evidence of productive readiness. In a brief local
+measurement (12 fresh synthetic states per case, 10 requested seconds),
+median confirmation time was **3.0 ms without work** and **6.9 ms with a
+2-second job** (two legs). These are diagnostic timings, not a throughput
+benchmark or a productive fast-path result.
+Focused validation passed **136 tests** across B2C, B2B, B2A, B1A, B1B,
+B1C, the causal job scheduler, navigation coordination and inertial engine
+repair. The historical ordinary probe still reproduces its four expected
+chunk-dependent defects; B2C has not replaced that path. No general suite
+was run.
+
+**B2D activation prerequisites:** coordinate narrative, radio and structural
+recovery opportunities at their semantic instants without repeating them at
+each job cut; account for alert ageing and remaining call-driven maintenance;
+forecast or conservatively block electrical, wear, survival and drone
+transitions before crossing them. A safe fast path should use
+the same causal semantics and validated boundary contract when there is no
+eligible job or relevant cut, and avoid candidate cloning in that proven
+case. It must not silently invoke the historical job ordering as a fallback.
+The B1A repair ambiguity during physical navigation, broader G/P migrations,
+independent external clocks, and complete radio propagation redesign remain
+later TEMP-01C/D/E/F work where they do not gate a specific productive
+transition.
 
 ## Proposed causal order for an ordinary interval
 

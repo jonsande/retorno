@@ -1,8 +1,9 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **selector B2A y tramo sobre candidato desechable B2B implementados;
-integración productiva transaccional B2C y coordinación de oportunidades B2D pendientes**.
+Estado: **selector B2A, tramo desechable B2B y coordinador transaccional
+interno B2C implementados; coordinación de oportunidades B2D y activación
+productiva pendientes**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -298,9 +299,9 @@ constituyen previsiones completas de desgaste, radiación, gracia de soporte
 vital, descubrimiento radiofónico ni todas las condiciones de drones. En
 particular, se rechaza un deslastre de extremo que cambie el estado de un
 sistema antes que atribuir desgaste o reparación previos a las condiciones
-posteriores. El candidato bloqueado debe desecharse; B2C deberá publicar
-solo tramos validados, conciliar restos aritméticos locales sin omitir
-trabajos reales y conservar el progreso ya confirmado. B2D deberá coordinar
+posteriores. El candidato bloqueado se desecha; B2C publica solo tramos
+validados, informa los restos locales pendientes sin omitir trabajos reales
+y conserva el progreso ya confirmado. B2D deberá coordinar
 narrativa, radio, recuperación estructural, edad de alertas y demás
 oportunidades de la llamada externa, y ampliar los cortes o las guardas para
 transiciones aún no modeladas. La ambigüedad B1A de reparación en navegación
@@ -309,8 +310,8 @@ física tras cambios eléctricos sigue siendo independiente.
 Si una suma de coma flotante sitúa el reloj G absoluto en la llegada legacy
 aunque la **duración local** elegida sea menor, el candidato bloquea en vez
 de declarar la llegada. El temporizador compartido también conserva una ETA
-positiva ante un corte próximo; B2C deberá conciliar los restos aritméticos
-sin convertirlos en trabajo ni transiciones anticipadas.
+positiva ante un corte próximo; B2C informa cualquier resto positivo sin
+convertirlo en trabajo ni transiciones anticipadas.
 
 Validación dirigida B2B: **174 pruebas y 14 subpruebas superadas**, incluidas
 23 pruebas nuevas sobre candidatos, regresiones de trabajos, electricidad y
@@ -318,6 +319,72 @@ reparación, y casos de relojes avanzados. La sonda ordinaria histórica aún
 presenta sus cuatro resultados pendientes dependientes de la subdivisión;
 B2B no está conectado a esa vía. No se ejecutó la suite general ni benchmarks
 para B2B.
+
+### Coordinador transaccional interno B2C
+
+[`Engine._advance_ordinary_causal_interval`](../../src/retorno/core/engine.py)
+acepta una duración local G finita sobre un estado sin navegación física y
+devuelve `OrdinaryCausalAdvanceResult(requested_s, advanced_s, remaining_s,
+events, blocked_reason)`. Es una **vía interna explícita**: ni `Engine.tick` ni
+`GameLoop.advance_interval` la invocan. Cada iteración serializa el último
+estado confirmado en un candidato desechable dentro del ámbito existente
+`universe_rules_transaction`, ejecuta un tramo B2B, valida su duración y el
+avance representable del reloj y publica mediante `_commit_physical_state`,
+que conserva las referencias principales. La iteración siguiente parte del
+estado recién confirmado. Una excepción en preparación, integración,
+resolución o publicación devuelve un bloqueo técnico y descarta el tramo
+actual. Los anteriores permanecen confirmados. El mismo ámbito aísla el
+diccionario mutable de configuración local a la llamada; los registros del
+universo, conocimiento, recursos, RNG y eventos están en el `GameState`
+preparado.
+
+El coordinador conserva la duración local solicitada como presupuesto
+restante. Solo un tramo positivo publicado lo descuenta; un trabajo
+instantáneo puede confirmarse sin añadir tiempo. Un corte positivo no
+representable o un resto pendiente se devuelve con causa de bloqueo. Ninguna
+tolerancia de fechas absolutas completa trabajos, riesgos o llegadas aún
+pendientes. Una guarda finita evita candidatos instantáneos repetidos. Se
+puede guardar el estado confirmado y reanudar desde `remaining_s`; tras un
+bloqueo no se recurre al integrador histórico.
+
+B2B puede recibir eventos de funciones que también los añaden internamente.
+Antes de publicar, B2C combina esos registros con los eventos devueltos por
+el tramo según su secuencia monótona, registra cada uno una sola vez y
+conserva el límite del historial reciente. Los candidatos descartados no
+publican eventos. El resultado solo contiene eventos de tramos confirmados.
+Las referencias principales de `GameState` mantienen su identidad también
+tras avances parciales.
+
+Las [pruebas dirigidas B2C](../../tests/test_temp_01b2c.py) cubren los cuatro
+escenarios de la sonda ordinaria, ETA cero, colas, empates con llegada, fallo
+de emergencia, fronteras próximas de pocos ULP, reparación pasiva,
+guardado/carga, fallos inyectados en cada fase, reintento y orden de eventos.
+Una partida sandbox nueva y sin simplificar se bloquea antes del primer
+tramo positivo por la oportunidad narrativa pendiente, sin alterar estado
+ni tiempo. Es un límite previsto de B2B, no disponibilidad productiva. Una
+medición local breve (12 estados sintéticos nuevos por caso, petición de
+10 segundos) obtuvo medianas de **3,0 ms sin trabajos** y **6,9 ms con un
+trabajo de 2 segundos** (dos tramos). Son tiempos diagnósticos, no un
+benchmark de rendimiento ni una medida de la futura vía rápida productiva.
+La validación dirigida superó **136 pruebas** entre B2C, B2B, B2A, B1A,
+B1B, B1C, el planificador causal de trabajos, la coordinación de navegación
+y la reparación de motores en inercia. La sonda ordinaria histórica sigue
+reproduciendo sus cuatro defectos esperados dependientes de la subdivisión;
+B2C no ha sustituido esa vía. No se ejecutó la suite general.
+
+**Prerequisitos de activación B2D:** coordinar las oportunidades narrativas,
+radiofónicas y de recuperación estructural en instantes semánticos sin
+repetirlas por cada corte; contabilizar la edad de alertas y el mantenimiento
+restante dependiente de llamadas; prever o bloquear de forma conservadora las
+transiciones eléctricas, de desgaste, supervivencia y drones antes de
+cruzarlas. La vía rápida segura deberá usar la misma semántica causal y el
+mismo contrato validado de fronteras cuando no haya trabajos elegibles ni
+cortes relevantes, evitando clonar candidatos en ese caso demostrado. No
+deberá volver silenciosamente al orden histórico de trabajos. La
+ambigüedad B1A de reparación durante navegación física y los cambios amplios
+de dominios G/P, relojes externos independientes y propagación radiofónica
+pertenecen a trabajos posteriores TEMP-01C/D/E/F cuando no bloqueen una
+transición productiva concreta.
 
 ## Orden causal propuesto para un intervalo ordinario
 
