@@ -81,3 +81,12 @@ charging adds variable kW load and is integrated in proper seconds alongside
 electricity. Other drone maintenance still uses galactic seconds. The
 [charging specification](drone-charging.md) defines calibration, the 25%
 reserve threshold, allocation, and causal cuts.
+
+## Internal ordinary B2D2 coordination
+
+The internal ordinary candidate reuses `power_limits` for battery, SoC,
+quality, charging and regulation cuts and `_integrate_power_interval` for
+state changes. B2D2 leaves the productive equations and path unchanged.
+Wear-driven generation and distribution transitions still require a
+reliable health cut before their changed electrical conditions may be used
+for a following interval. An unpredicted change rolls back its candidate.

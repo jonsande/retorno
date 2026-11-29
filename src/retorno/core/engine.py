@@ -5414,6 +5414,14 @@ class Engine:
                 "local_arrival", "galactic",
                 max(0.0, state.ship.arrival_t - state.clock.t),
                 validity="legacy_arrival_t"))
+        life_support = state.ship.systems.get("life_support")
+        if (life_support is not None and life_support.state == SystemState.OFFLINE
+                and not state.os.terminal_lock):
+            limits.append(TemporalLimit(
+                "life_support_grace_expiry", "galactic",
+                max(0.0, Balance.LIFE_SUPPORT_CRITICAL_GRACE_S
+                    - state.ship.life_support_offline_s),
+                validity="life_support_stays_offline"))
         snapshot = capture_power_snapshot(
             state, self._compute_p_gen(state), self._compute_load_kw(state))
         limits.extend(power_limits(snapshot, resolved=resolved_electrical))
@@ -5525,6 +5533,12 @@ class Engine:
                                 + len(state.ship.systems) + len(state.ship.drones))
         while attempts < max_attempts:
             attempts += 1
+            core_os = state.ship.systems.get("core_os")
+            if state.os.terminal_lock or (core_os and core_os.state == SystemState.OFFLINE):
+                events.extend(self._apply_critical_system_consequences(
+                    state, 0.0, report_grace_start=False))
+                return _JobInterval(id(state), (), True), select_duration_boundary(
+                    state.clock.t, state.clock.ship_elapsed_s, 0.0, ()), events
             if state.ship.in_transit and state.ship.arrival_t <= state.clock.t:
                 if not self._resolve_ordinary_arrival(state, events):
                     raise OrdinaryCausalBlocked("ordinary arrival did not resolve")
@@ -5534,6 +5548,12 @@ class Engine:
 
             interval, prepared = self._begin_job_interval(state)
             events.extend(prepared)
+            core_os = state.ship.systems.get("core_os")
+            if core_os and core_os.state == SystemState.OFFLINE:
+                events.extend(self._apply_critical_system_consequences(
+                    state, 0.0, report_grace_start=False))
+                return interval, select_duration_boundary(
+                    state.clock.t, state.clock.ship_elapsed_s, 0.0, ()), events
             if self._next_job_completion_s(state, interval) == 0.0:
                 self._advance_job_timers(state, interval, 0.0)
                 finished, resolved = self._resolve_job_interval(state, interval)
@@ -5541,6 +5561,18 @@ class Engine:
                 if not resolved:
                     raise OrdinaryCausalBlocked("zero-time job did not resolve")
                 continue
+
+            life_support = state.ship.systems.get("life_support")
+            core_os = state.ship.systems.get("core_os")
+            if ((core_os and core_os.state == SystemState.OFFLINE)
+                    or (life_support and life_support.state == SystemState.OFFLINE
+                        and state.ship.life_support_offline_s
+                        >= Balance.LIFE_SUPPORT_CRITICAL_GRACE_S)):
+                events.extend(self._apply_critical_system_consequences(
+                    state, 0.0, report_grace_start=False))
+                if state.os.terminal_lock:
+                    return interval, select_duration_boundary(
+                        state.clock.t, state.clock.ship_elapsed_s, 0.0, ()), events
 
             systems_before = tuple((key, system.state, system.forced_offline)
                                    for key, system in state.ship.systems.items())
@@ -5588,15 +5620,43 @@ class Engine:
             raise ValueError("ordinary candidate requires a finite horizon and no physical transit")
         coordinated = opportunities is not None
         events: list[Event] = []
+        grace_reported = any(
+            event.t == state.clock.t
+            and event.data.get("message_key") == "life_support_offline_grace_started"
+            for event in state.events.recent)
+
+        def settle_survival(seconds: float) -> None:
+            nonlocal grace_reported
+            new_events = self._apply_critical_system_consequences(
+                state, seconds, report_grace_start=not grace_reported)
+            events.extend(new_events)
+            grace_reported |= bool(new_events)
+
+        # Core shutdown settles before work. At an already due grace expiry,
+        # zero-time work may restore life support before the terminal check.
+        # The grace clock retains the productive galactic-time base.
+        life_support = state.ship.systems.get("life_support")
+        if not (life_support and life_support.state == SystemState.OFFLINE
+                and state.ship.life_support_offline_s
+                >= Balance.LIFE_SUPPORT_CRITICAL_GRACE_S):
+            settle_survival(0.0)
+        if state.os.terminal_lock:
+            selection = select_duration_boundary(
+                state.clock.t, state.clock.ship_elapsed_s, 0.0, ())
+            return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
         if coordinated:
             lore_at = state.world.lore_placements.next_non_forced_eval_t
             if (Balance.LORE_SCHEDULER_ENABLED and lore_at <= state.clock.t
                     and lore_at != opportunities.last_lore_deadline):
                 # Instant jobs precede the due narrative evaluation. The
                 # periodic opportunity is distinct from forced outer-call work.
-                _, _, instant = self._settle_ordinary_causal_instant(
+                _, instant_selection, instant = self._settle_ordinary_causal_instant(
                     state, 0.0, coordinate_opportunities=True)
                 events.extend(instant)
+                settle_survival(0.0)
+                if state.os.terminal_lock:
+                    return _OrdinaryCausalLeg(
+                        instant_selection, tuple(events), opportunities)
                 run_lore_scheduler_tick(state, evaluate_forced=False)
                 opportunities = replace(opportunities, last_lore_deadline=lore_at)
                 if any(event.type == EventType.ARRIVED for event in instant):
@@ -5604,6 +5664,12 @@ class Engine:
         interval, selection, prepared = self._settle_ordinary_causal_instant(
             state, horizon_s, coordinate_opportunities=coordinated)
         events.extend(prepared)
+        # A zero-time job may turn a critical system off or restore it.
+        settle_survival(0.0)
+        if state.os.terminal_lock:
+            selection = select_duration_boundary(
+                state.clock.t, state.clock.ship_elapsed_s, 0.0, ())
+            return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
         if coordinated:
             if any(event.type == EventType.ARRIVED for event in prepared):
                 events.extend(ensure_exploration_recovery(state, "arrival"))
@@ -5615,6 +5681,9 @@ class Engine:
                 interval, selection, prepared = self._settle_ordinary_causal_instant(
                     state, horizon_s, coordinate_opportunities=True)
                 events.extend(prepared)
+                settle_survival(0.0)
+                if state.os.terminal_lock:
+                    return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
         dt = selection.advance_galactic_s
         if dt == 0.0:
             for event in events:
@@ -5623,11 +5692,8 @@ class Engine:
             return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
         if selection.deferred:
             raise OrdinaryCausalBlocked("ordinary forecast has a deferred causal limit")
-        if (state.os.terminal_lock
-                or any(state.ship.systems.get(key) is None
-                       or state.ship.systems[key].state == SystemState.OFFLINE
-                       for key in ("core_os", "life_support"))):
-            raise OrdinaryCausalBlocked("critical survival transition needs a causal cut")
+        if any(state.ship.systems.get(key) is None for key in ("core_os", "life_support")):
+            raise OrdinaryCausalBlocked("critical survival system is missing")
         if not coordinated:
             lore_at = state.world.lore_placements.next_non_forced_eval_t
             if Balance.LORE_SCHEDULER_ENABLED and lore_at <= selection.at_galactic_s:
@@ -5677,7 +5743,13 @@ class Engine:
         if any(state.ship.drones[key].status != status
                for key, status in drone_status_before.items()):
             raise OrdinaryCausalBlocked("drone state changed inside an ordinary leg")
-        events.extend(self._apply_critical_system_consequences(state, dt))
+        # Debit only the life-support regime that occupied this leg. Work at
+        # the endpoint may restore it before the terminal consequence settles.
+        life_support = state.ship.systems["life_support"]
+        if life_support.state == SystemState.OFFLINE:
+            state.ship.life_support_offline_s += dt
+        else:
+            state.ship.life_support_offline_s = 0.0
         events.extend(self._update_alerts(state, p_load, p_gen, quality))
         if (state.ship.in_transit and state.clock.t >= state.ship.arrival_t
                 and not any(cause.limit.kind == "local_arrival" for cause in selection.causes)):
@@ -5693,10 +5765,16 @@ class Engine:
         events.extend(finished)
         # Activate newly unblocked queues and close zero-ETA successors at the
         # same instant. Their duration and risk start only on the next leg.
-        _, _, terminal_events = self._settle_ordinary_causal_instant(
-            state, 0.0, coordinate_opportunities=coordinated)
-        events.extend(terminal_events)
-        if coordinated:
+        core_os = state.ship.systems.get("core_os")
+        if core_os and core_os.state == SystemState.OFFLINE:
+            terminal_events = []
+            settle_survival(0.0)
+        else:
+            _, _, terminal_events = self._settle_ordinary_causal_instant(
+                state, 0.0, coordinate_opportunities=coordinated)
+            events.extend(terminal_events)
+            settle_survival(0.0)
+        if coordinated and not state.os.terminal_lock:
             final_leg = dt == horizon_s
             due_lore = any(cause.limit.kind == "narrative_evaluation"
                            for cause in selection.causes)
@@ -5742,6 +5820,10 @@ class Engine:
                                  + len(state.ship.systems) + len(state.ship.drones))
         first = True
         while first or remaining > 0.0:
+            if state.os.terminal_lock:
+                return OrdinaryCausalAdvanceResult(
+                    requested_s, advanced, remaining, tuple(committed),
+                    f"terminal survival: {state.os.terminal_reason}")
             first = False
             try:
                 with universe_rules_transaction():
@@ -5792,8 +5874,10 @@ class Engine:
                 zero_legs += 1
             if requested_s == 0.0:
                 break
+        terminal_reason = (f"terminal survival: {state.os.terminal_reason}"
+                           if state.os.terminal_lock else None)
         return OrdinaryCausalAdvanceResult(
-            requested_s, advanced, remaining, tuple(committed))
+            requested_s, advanced, remaining, tuple(committed), terminal_reason)
 
     def _advance_job_timers(self, state: GameState, interval: _JobInterval, dt: float) -> None:
         """Debit G ETA and emergency exposure; effects wait for resolution."""
@@ -9441,7 +9525,9 @@ class Engine:
             )
         return events
 
-    def _apply_critical_system_consequences(self, state: GameState, dt: float) -> list[Event]:
+    def _apply_critical_system_consequences(
+        self, state: GameState, dt: float, *, report_grace_start: bool = True,
+    ) -> list[Event]:
         events: list[Event] = []
         core_os = state.ship.systems.get("core_os")
         life_support = state.ship.systems.get("life_support")
@@ -9467,7 +9553,7 @@ class Engine:
             state.os.terminal_lock = False
             state.os.terminal_reason = None
 
-        if entered_life_support_offline:
+        if entered_life_support_offline and report_grace_start:
             events.append(
                 self._make_event(
                     state,

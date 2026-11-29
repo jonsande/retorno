@@ -17,6 +17,8 @@ timestamp records history and does not set the duration domain of its cause.
    environmental processes use P. Physiological harm depends on exposure and
    character state. Biological ageing is a separate quantity, derived from P
    and physiological state; it must not silently replace an equipment timer.
+   The internal B2D2 ordinary cut locates grace expiry on the current
+   productive G counter; TEMP-01E still owns migration of that counter to P.
 3. **Passive drone repair — implemented in B1A.** Bay repairs use timed
    opportunities in P and persisted progress. The provisional cadence is
    one opportunity per effective ship-proper second. The number of integrator

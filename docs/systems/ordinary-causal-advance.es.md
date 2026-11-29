@@ -1,9 +1,10 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **selector B2A, tramo desechable B2B, coordinador transaccional B2C
-y oportunidades narrativas, radiofónicas y de recuperación B2D1 implementados
-en la vía interna; activación productiva pendiente**.
+Estado: **selector B2A, tramo desechable B2B, coordinador transaccional B2C,
+oportunidades narrativas, radiofónicas y de recuperación B2D1 y unidad B2D2
+de gracia de supervivencia implementados en la vía interna; resto de B2D2/D3
+y activación productiva pendientes**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -584,3 +585,62 @@ de llegada antes de trabajo en empate exacto con revalidación (pendiente B2).
 Siguen pendientes los marcos de trabajos ambiguos, sintaxis final de
 hibernación y programación del despertar biológico. Los otros cuatro
 defectos de la sonda 01B0 permanecen pendientes de B2.
+
+## Unidad acotada de supervivencia B2D2 (vía interna)
+
+El selector interno incluye ahora la duración restante de la gracia de
+soporte vital en tiempo **galáctico** cuando `life_support` está apagado. Se
+conserva la base productiva actual; la migración aprobada a P pertenece a
+TEMP-01E. Cada tramo carga la duración sólo al régimen apagado que ocupó el
+tramo. Llegada y trabajos vencidos se resuelven en el extremo antes de la
+consecuencia de supervivencia de duración cero; una reparación exactamente al
+vencimiento puede evitar el bloqueo terminal. Si un trabajo apaga el soporte
+vital en el extremo, la gracia empieza allí sin cargar retroactivamente el
+tramo previo. La rutina productiva existente gestiona aviso, contador,
+reinicio y motivo terminal. El apagado de `core_os` se resuelve al instante.
+
+El coordinador confirma el corte exacto de vencimiento y devuelve `terminal
+survival: life_support_offline` o `terminal survival: core_os_offline` junto con
+la duración local restante. Es un estado terminal confirmado, distinto del
+rollback técnico `OrdinaryCausalBlocked`. Otra petición no puede avanzar el
+tiempo. El aviso de inicio de gracia se emite una sola vez en el mismo
+instante. En empate exacto, la llegada sigue precediendo al trabajo y el
+fallo de emergencia precede a la finalización del mismo trabajo.
+
+B2D2-F comunica ese motivo terminal también cuando el vencimiento coincide
+exactamente con el horizonte solicitado o una petición de duración cero
+confirma un estado terminal ya vencido. Cuando se apaga `core_os`, se detiene
+el cierre de la cola de ETA cero antes de iniciar otro trabajo; tampoco se
+ejecutan una evaluación narrativa inicialmente vencida ni oportunidades
+posteriores de radio o recuperación. Al vencer la gracia, llegada y trabajos
+vencidos, incluido un sucesor de reparación con ETA cero, aún se resuelven
+antes de comprobar el estado terminal.
+
+Los `power_limits` existentes siguen seleccionando batería vacía/llena, SoC,
+calidad, recarga y regulación. El integrador eléctrico productivo y su
+deslastre instantáneo siguen siendo los únicos que escriben estado. B2D2 no
+altera esas ecuaciones. Un cambio de estado de sistemas, suelo del casco o
+cambio de régimen del receptor no previsto aún descarta el candidato y
+conserva el último tramo confirmado para reanudar. La muestra final de
+calidad, radiación y desgaste de la etapa impide fechar con fiabilidad un
+cambio de salud usando sólo una tasa puntual. Por ello siguen bloqueados al
+aparecer dentro de un tramo los cambios de generación de `power_core`, el
+colapso/restauración de distribución, la degradación de `core_os` o
+`life_support`, y los cambios de radio y elegibilidad de trabajos derivados
+del desgaste. B2D3 conserva el mantenimiento de drones y la edad de alertas.
+No se activa este coordinador en la vía ordinaria productiva ni se cambia la
+navegación física.
+
+Validación dirigida: `tests/test_temp_01b2d2.py` cubre vencimiento,
+restauración, apagado inmediato de `core_os`, empates de llegada/trabajo,
+agotamiento/recarga de batería y rollback por transición de desgaste no
+soportada. Una partida sandbox nueva completa con semilla 1810 avanzó tanto
+30 como 3600 segundos G por esta vía interna sin bloqueo. La sonda no cubre
+todas las transiciones posteriores de desgaste o electricidad. Una petición
+de 1 000 000 segundos confirmó 4624,000000000002 segundos G y bloqueó el
+candidato siguiente. Su corte siguiente era `low_quality_shed_timer` a +10
+segundos G; la etapa productiva cambia un sistema en ese corte antes de
+aplicar el desgaste con su muestra final. Se descarta el candidato para no
+aplicar las condiciones posteriores al deslastre a los diez segundos
+anteriores. Esta es la siguiente dependencia concreta de electricidad y
+desgaste.

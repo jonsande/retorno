@@ -80,3 +80,13 @@ y dosis. No hacen falta comandos, sintaxis de help ni textos de eventos nuevos.
 
 Véanse [validación](../testing/wear-proper-time-review.es.md) y
 [contrato eléctrico](electrical-proper-time.es.md).
+
+## Límite ordinario interno B2D2
+
+El candidato ordinario interno todavía aplica la etapa productiva de
+desgaste con muestra final. Un cambio de banda de salud de sistemas o el
+suelo del casco alcanzado dentro de un tramo invalida y revierte el
+candidato. Una previsión con tasa puntual no es segura mientras cambien
+calidad, radiación o persistencia de brownout; el trabajo B2D2 pendiente
+debe localizar la primera transición productiva antes de integrar el tramo.
+Esta restricción no cambia el desgaste de navegación física.

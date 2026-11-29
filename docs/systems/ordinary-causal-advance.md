@@ -2,8 +2,9 @@
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
 Status: **B2A selector, B2B disposable-candidate leg, B2C transactional
-coordinator and B2D1 narrative/radio/recovery opportunities implemented on
-the internal path; B2D2/D3 and productive activation pending**.
+coordinator, B2D1 narrative/radio/recovery opportunities and the B2D2
+survival-grace unit implemented on the internal path; remaining B2D2/D3 and
+productive activation pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -547,3 +548,54 @@ arrival-before-job exact-tie priority with revalidation (pending B2).
 Still pending: execution frames for ambiguous job types, final hibernation
 syntax and biological wake scheduling. Four other 01B0 probe defects remain
 pending B2.
+
+## B2D2 bounded survival unit (internal path)
+
+The internal selector now includes the remaining **galactic** life-support
+grace duration when `life_support` is offline. This preserves the current
+productive time base; the approved P migration belongs to TEMP-01E. A leg
+debits only the offline regime that existed throughout it. Arrival and due
+work settle at its endpoint before the zero-duration survival consequence,
+so a repair at the exact expiry may avert the lock. A new offline state from
+endpoint work starts its grace at that instant, without charging the earlier
+leg. The existing productive consequence routine owns the warning, counter,
+reset and terminal reason. A `core_os` shutdown is settled immediately.
+
+The coordinator commits the exact expiry cut and returns `terminal survival:
+life_support_offline` or `terminal survival: core_os_offline` with the unspent
+local duration. This is a committed terminal state, distinct from a technical
+`OrdinaryCausalBlocked` rollback. Repeated requests cannot advance it. A
+warning for the same zero-duration grace start is emitted only once. Arrival
+still precedes work at an exact tie; emergency failure still precedes the
+same job's completion.
+
+B2D2-F reports that terminal reason even when expiry exactly matches the
+requested horizon or a zero-duration request confirms an already due terminal
+state. Once `core_os` shuts down, zero-ETA queue closure stops before another
+job starts; an initially due narrative evaluation and later radio/recovery
+opportunities do not run. At grace expiry, due arrival and work, including a
+zero-ETA repair successor, still settle before the terminal check.
+
+Existing `power_limits` continue to select battery empty/full, SoC, quality,
+charging and regulation cuts. The productive electrical integrator and its
+zero-time shedding remain the only state writers. B2D2 did not change those
+equations. A candidate with an unforeseen system-state change, hull floor or
+receiver-regime change still rolls back; the last committed leg remains
+available for resumption. The stage's final sampled quality, radiation and
+wear mean a health transition cannot yet be forecast reliably from a fixed
+point rate. In particular, `power_core` generation changes, distribution
+collapse/restoration, `core_os`/`life_support` degradation, radio availability
+and job eligibility caused by wear remain blocked when encountered inside a
+leg. B2D3 still owns drone maintenance and alert ageing. No productive
+ordinary or physical-navigation path is switched to this coordinator.
+
+Directed validation: `tests/test_temp_01b2d2.py` covers expiry, restoration,
+immediate `core_os` shutdown, arrival/work ties, battery empty/recharge and
+rollback of an unsupported wear transition. A full unsimplified sandbox new
+game at seed 1810 advanced both 30 G seconds and 3600 G seconds on this
+internal path with no block. A 1,000,000-second request committed
+4624.000000000002 G seconds, then blocked the next candidate. Its selected
+next cut was a `low_quality_shed_timer` at +10 G seconds; the productive
+stage changes a system at that cut before applying its final sampled wear.
+The candidate is discarded rather than applying post-shed conditions to the
+preceding ten seconds. This is the next concrete electrical/wear dependency.

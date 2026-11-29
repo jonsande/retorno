@@ -82,3 +82,13 @@ la recarga de drones añade carga variable en kW y se integra en segundos
 propios junto a la electricidad. El resto del mantenimiento de drones sigue
 en segundos galácticos. La [especificación de recarga](drone-charging.es.md)
 define calibración, reserva del 25 %, reparto y cortes causales.
+
+## Coordinación ordinaria interna B2D2
+
+El candidato ordinario interno reutiliza `power_limits` para los cortes de
+batería, SoC, calidad, recarga y regulación, y `_integrate_power_interval`
+para los cambios de estado. B2D2 no altera las ecuaciones ni la vía
+productivas. Los cambios de generación y distribución causados por desgaste
+aún requieren un corte fiable de salud antes de aplicar sus nuevas
+condiciones eléctricas al tramo siguiente. Un cambio no previsto revierte
+su candidato.

@@ -79,3 +79,12 @@ commands, help syntax and event strings need no additions.
 
 See [verification](../testing/wear-proper-time-review.md) and
 [the electrical contract](electrical-proper-time.md).
+
+## Internal ordinary B2D2 limit
+
+The internal ordinary candidate still applies the productive final-sample
+wear stage. A system health-band change or hull floor reached inside a leg
+invalidates the candidate and rolls it back. A point-rate forecast is not
+safe while quality, radiation or brownout persistence changes; the pending
+B2D2 work must locate the first productive transition before the leg is
+integrated. This restriction does not change physical-navigation wear.

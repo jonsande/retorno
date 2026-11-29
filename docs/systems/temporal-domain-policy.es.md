@@ -19,7 +19,9 @@ evento registra historia, pero no fija el dominio de duración de su causa.
    ambientales a bordo usan P. El daño fisiológico depende de exposición y
    estado del personaje. El envejecimiento biológico es una magnitud aparte,
    derivada de P y del estado fisiológico; no sustituye silenciosamente un
-   temporizador del equipo.
+   temporizador del equipo. El corte ordinario interno B2D2 sitúa el
+   vencimiento de la gracia sobre el contador productivo G vigente; TEMP-01E
+   conserva la migración de ese contador a P.
 3. **Reparación pasiva de drones — implementada en B1A.** La bahía usa
    oportunidades temporizadas en P y progreso persistente. La cadencia
    provisional es una oportunidad por segundo propio efectivo de la nave.
