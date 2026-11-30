@@ -619,28 +619,74 @@ antes de comprobar el estado terminal.
 Los `power_limits` existentes siguen seleccionando batería vacía/llena, SoC,
 calidad, recarga y regulación. El integrador eléctrico productivo y su
 deslastre instantáneo siguen siendo los únicos que escriben estado. B2D2 no
-altera esas ecuaciones. Un cambio de estado de sistemas, suelo del casco o
-cambio de régimen del receptor no previsto aún descarta el candidato y
-conserva el último tramo confirmado para reanudar. La muestra final de
-calidad, radiación y desgaste de la etapa impide fechar con fiabilidad un
-cambio de salud usando sólo una tasa puntual. Por ello siguen bloqueados al
-aparecer dentro de un tramo los cambios de generación de `power_core`, el
-colapso/restauración de distribución, la degradación de `core_os` o
-`life_support`, y los cambios de radio y elegibilidad de trabajos derivados
-del desgaste. B2D3 conserva el mantenimiento de drones y la edad de alertas.
-No se activa este coordinador en la vía ordinaria productiva ni se cambia la
-navegación física.
+altera esas ecuaciones. B2D2B, descrito abajo, resuelve los cambios eléctricos
+seleccionados en el extremo y la calidad variable. Un cambio de salud o suelo
+del casco no previsto todavía descarta el candidato y conserva el último
+tramo confirmado. B2D2C se ocupa de los cortes derivados del desgaste de
+sistemas y casco; B2D3 conserva el mantenimiento de drones y la edad de
+alertas. No se activa este coordinador en la vía ordinaria productiva ni se
+cambia la navegación física.
 
 Validación dirigida: `tests/test_temp_01b2d2.py` cubre vencimiento,
 restauración, apagado inmediato de `core_os`, empates de llegada/trabajo,
 agotamiento/recarga de batería y rollback por transición de desgaste no
 soportada. Una partida sandbox nueva completa con semilla 1810 avanzó tanto
-30 como 3600 segundos G por esta vía interna sin bloqueo. La sonda no cubre
-todas las transiciones posteriores de desgaste o electricidad. Una petición
-de 1 000 000 segundos confirmó 4624,000000000002 segundos G y bloqueó el
-candidato siguiente. Su corte siguiente era `low_quality_shed_timer` a +10
-segundos G; la etapa productiva cambia un sistema en ese corte antes de
-aplicar el desgaste con su muestra final. Se descarta el candidato para no
-aplicar las condiciones posteriores al deslastre a los diez segundos
-anteriores. Esta es la siguiente dependencia concreta de electricidad y
-desgaste.
+30 como 3600 segundos G por esta vía interna sin bloqueo. Antes de B2D2B,
+una petición de 1 000 000 segundos confirmó 4624,000000000002 segundos G y
+se bloqueó en el corte siguiente de `low_quality_shed_timer`, a +10 segundos G.
+
+## B2D2B: intervalo eléctrico y regulación terminal
+
+El candidato interno resuelve la regulación inicial de duración cero antes
+de seleccionar el tramo. Captura generación y carga reguladas, asignación de
+recarga, energía, modo operativo, persistencia de brownout y factores de
+desgaste. El tramo eléctrico productivo integra energía, recarga y
+temporizadores durante el tiempo propio seleccionado. En una frontera de
+deslastre temporizado, aplaza el deslastre terminal hasta contabilizar el
+desgaste del intervalo anterior. Una regulación productiva de duración cero
+resuelve el deslastre en esa frontera. El candidato siguiente reconstruye su
+previsión con el estado resultante.
+
+El desgaste de sistemas combina `nav_electricity.integrate_quality` e
+`integrated_system_wear` de navegación física: la integral exacta por tramos
+afines de calidad con la instantánea anterior al deslastre, la exposición
+acoplada de radiación/casco y los coeficientes productivos de desgaste
+ordinario. En reposo el campo ambiental es fijo; el tránsito legacy usa su
+interpolación lineal de radiación entre extremos sobre un tramo a velocidad
+constante. La dosis de drones usa la integral galáctica de radiación del
+tramo. No se aplica retroactivamente el deslastre ni se mantiene constante
+la calidad inicial. Un brownout nacido justo al agotarse la batería comienza
+allí su temporizador en cero. No se modifican el tick histórico ni la
+navegación física.
+
+Un deslastre temporizado seleccionado puede cambiar un sistema no crítico en
+el extremo. Se revalidan interrupciones y elegibilidad de trabajos, y se
+comprueba la admisión de radio conocida con el receptor terminal. Una
+transición de sistema no seleccionada, un cambio de banda de salud, un débito
+energético inesperado o el suelo del casco todavía descartan el candidato.
+B2D2C debe seleccionar primero las fronteras derivadas del desgaste de
+sistemas y casco. Si el campo del tránsito legacy varía sin distancia física
+positiva, el candidato se bloquea en vez de inventar una exposición.
+
+`tests/test_temp_01b2d2b.py` cubre deslastre en el extremo exacto, energía y
+desgaste anteriores y posteriores, calidad variable, cortes de batería y
+brownout, subdivisión, revalidación de trabajos/radio, rollback y supervivencia
+terminal. La sonda sandbox completa de semilla 1810 confirma el corte de
+deslastre a +10 segundos G y completa la petición de 1 000 000 segundos G sin
+bloqueo técnico.
+
+### B2D2B-F: sentido del cruce eléctrico exacto
+
+En un umbral exacto de calidad crítica, SoC bajo o colapso de calidad, el
+integrador causal interno usa el mismo sentido de cruce que `power_limits` en
+el selector. La igualdad descendente aplica el régimen posterior al cruce;
+la ascendente y la estacionaria conservan el superior. Así, el temporizador
+de calidad crítica acumula durante todo el intervalo anterior al deslastre
+cuando la calidad empieza exactamente en 0,4 y desciende. El deslastre
+temporizado se aplaza hasta el extremo seleccionado; la comparación causal
+del temporizador no lo adelanta mediante una tolerancia dependiente del reloj.
+La resolución instantánea solo marca un límite eléctrico como resuelto tras
+completarse cualquier regulación ejecutable. Se conserva el orden de energía,
+desgaste anterior al deslastre y revalidación posterior de trabajos/radio.
+Las vías predeterminadas histórica y física siguen iguales; las fronteras
+derivadas del desgaste corresponden todavía a B2D2C.

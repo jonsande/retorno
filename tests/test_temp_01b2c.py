@@ -56,7 +56,7 @@ def test_four_probe_scenarios_commit_all_causal_legs():
     ]
 
 
-@pytest.mark.parametrize("phase", ["_begin_job_interval", "_integrate_ordinary_duration_stage",
+@pytest.mark.parametrize("phase", ["_begin_job_interval", "_integrate_ordinary_causal_duration_stage",
                                    "_resolve_job_interval", "_commit_physical_state"])
 def test_first_leg_failure_discards_every_state_and_rule_scope(monkeypatch, phase):
     state = base_state()

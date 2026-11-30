@@ -215,15 +215,11 @@ def test_unsupported_wear_transition_rolls_back_current_leg_only():
     assert state.clock.t == 10
 
 
-def test_unsimplified_new_game_keeps_partial_progress_before_timed_shed():
+def test_unsimplified_new_game_confirms_timed_shed_cut():
     state = create_initial_state_sandbox(seed=1810)
     result = run(state, 1_000_000)
-    assert result.advanced_s == pytest.approx(4624)
-    assert result.remaining_s == pytest.approx(1_000_000 - result.advanced_s)
-    assert result.blocked_reason == (
-        "OrdinaryCausalBlocked: system operating state changed inside an ordinary leg")
-    interval, _ = Engine()._begin_job_interval(state)
-    next_cut = Engine()._select_ordinary_boundary(
-        state, result.remaining_s, interval, coordinate_opportunities=True)
-    assert next_cut.advance_galactic_s == 10
-    assert [cause.limit.kind for cause in next_cut.causes] == ["low_quality_shed_timer"]
+    assert result.advanced_s > 4634
+    assert result.blocked_reason is None
+    assert result.remaining_s == 0
+    assert any(system.forced_offline and system.auto_offline_reason == "load_shed"
+               for system in state.ship.systems.values())

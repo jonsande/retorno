@@ -92,3 +92,32 @@ productivas. Los cambios de generación y distribución causados por desgaste
 aún requieren un corte fiable de salud antes de aplicar sus nuevas
 condiciones eléctricas al tramo siguiente. Un cambio no previsto revierte
 su candidato.
+
+## Regulación terminal interna B2D2B
+
+El candidato causal usa el mismo tramo eléctrico productivo para integrar
+energía, recarga de drones y temporizadores con la carga regulada inicial.
+Cuando `power_limits` selecciona un deslastre temporizado en el extremo, el
+tramo aplaza esa acción terminal. Después de contabilizar el desgaste del
+régimen anterior, el tramo productivo de duración cero ejecuta el deslastre
+y actualiza carga, calidad y brownout. El candidato siguiente recalcula sus
+límites, y se revalidan trabajos y radio conocida. Un deslastre temporizado
+anterior al extremo seleccionado descarta el candidato. Si la batería vacía
+produce brownout justo en el extremo, el intervalo precedente no acumula
+segundos de brownout.
+
+La energía se contrasta con la previsión de batería existente para la carga
+anterior al deslastre. Las llamadas ordinarias históricas y de navegación
+física conservan el comportamiento predeterminado y las ecuaciones
+eléctricas. Los cortes de salud derivados del desgaste corresponden a B2D2C.
+
+El tramo causal interno usa `power_limits` para determinar el lado vigente de
+los umbrales exactos de calidad y SoC. La igualdad con evolución descendente
+entra en el régimen inferior; con evolución ascendente o estacionaria, no.
+Esto se aplica al temporizador de calidad crítica, la regulación de SoC bajo
+y el colapso de calidad. En esta vía, el temporizador no adelanta el deslastre
+por una tolerancia dependiente del reloj: ocurre en la frontera seleccionada,
+después del desgaste precedente. La resolución de duración cero bloquea si
+queda una regulación eléctrica ejecutable pendiente, en vez de marcar su
+límite como resuelto. Estas reglas B2D2B-F no modifican el tramo predeterminado
+histórico ni el de navegación física.

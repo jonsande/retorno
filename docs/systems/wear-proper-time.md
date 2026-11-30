@@ -80,11 +80,22 @@ commands, help syntax and event strings need no additions.
 See [verification](../testing/wear-proper-time-review.md) and
 [the electrical contract](electrical-proper-time.md).
 
-## Internal ordinary B2D2 limit
+## Internal ordinary B2D2B integration
 
-The internal ordinary candidate still applies the productive final-sample
-wear stage. A system health-band change or hull floor reached inside a leg
-invalidates the candidate and rolls it back. A point-rate forecast is not
-safe while quality, radiation or brownout persistence changes; the pending
-B2D2 work must locate the first productive transition before the leg is
-integrated. This restriction does not change physical-navigation wear.
+The internal causal candidate now combines the existing exact quality
+integral with physical navigation's coupled radiation/hull exposure and
+`integrated_system_wear`. It captures the regulated electrical and operating
+state before the leg and uses that state for its whole preceding interval.
+At a selected timed-shed boundary, productive zero-time regulation changes
+the system only after this wear has been applied. Brownout's sustained
+multiplier starts on the next leg when its threshold is attained at the
+current endpoint. The productive historical wear stage and physical
+navigation remain unchanged.
+
+At rest the ambient field is constant. Legacy transit maps its existing
+linear time interpolation to a constant-speed coast segment, so hull loss,
+internal wear exposure and drone dose follow the field throughout the leg.
+A system health-band transition or hull floor without a selected wear
+boundary still rejects the candidate and rolls it back. B2D2C must locate
+those first wear-derived transitions, including those that change
+generation, radio or job eligibility.

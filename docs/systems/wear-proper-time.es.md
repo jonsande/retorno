@@ -81,12 +81,23 @@ y dosis. No hacen falta comandos, sintaxis de help ni textos de eventos nuevos.
 Véanse [validación](../testing/wear-proper-time-review.es.md) y
 [contrato eléctrico](electrical-proper-time.es.md).
 
-## Límite ordinario interno B2D2
+## Integración ordinaria interna B2D2B
 
-El candidato ordinario interno todavía aplica la etapa productiva de
-desgaste con muestra final. Un cambio de banda de salud de sistemas o el
-suelo del casco alcanzado dentro de un tramo invalida y revierte el
-candidato. Una previsión con tasa puntual no es segura mientras cambien
-calidad, radiación o persistencia de brownout; el trabajo B2D2 pendiente
-debe localizar la primera transición productiva antes de integrar el tramo.
-Esta restricción no cambia el desgaste de navegación física.
+El candidato causal interno combina la integral exacta de calidad existente
+con la exposición acoplada de radiación/casco y `integrated_system_wear` de
+navegación física. Captura antes del tramo el estado eléctrico y operativo
+regulado y lo usa para el intervalo precedente. En una frontera de deslastre
+temporizado seleccionada, la regulación productiva de duración cero cambia
+el sistema después de aplicar ese desgaste. El multiplicador de brownout
+sostenido empieza en el tramo siguiente cuando su umbral se alcanza en el
+extremo actual. La etapa histórica productiva y la navegación física siguen
+intactas.
+
+En reposo el campo ambiental es constante. El tránsito legacy representa su
+interpolación temporal lineal mediante un tramo a velocidad constante; la
+pérdida de casco, la exposición interna de desgaste y la dosis de drones
+siguen así el campo durante todo el tramo. Un cambio de banda de salud o el
+suelo del casco sin frontera de desgaste seleccionada todavía descarta y
+revierte el candidato. B2D2C debe localizar esas primeras transiciones
+derivadas del desgaste, también cuando cambian generación, radio o
+elegibilidad de trabajos.

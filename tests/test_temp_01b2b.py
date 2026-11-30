@@ -128,13 +128,14 @@ def test_job_effect_changing_load_is_reforecast_on_the_next_leg(monkeypatch):
 
 
 def test_continuous_operations_receive_each_positive_duration_once(monkeypatch):
+    import retorno.core.engine as engine_module
+
     state = base_state()
     job(state, "J1", 2.0)
     engine = Engine()
     durations = {name: [] for name in ("power", "wear", "radiation", "maintenance")}
     for method, name in (
         ("_integrate_power_interval", "power"),
-        ("_apply_degradation", "wear"),
         ("_apply_radiation", "radiation"),
         ("_update_drone_maintenance", "maintenance"),
     ):
@@ -147,10 +148,20 @@ def test_continuous_operations_receive_each_positive_duration_once(monkeypatch):
             return _original(*args, **kwargs)
 
         monkeypatch.setattr(engine, method, wrapper)
+    original_wear = engine_module.integrated_system_wear
+
+    def observe_wear(*args, **kwargs):
+        durations["wear"].append(args[1].proper_s)
+        return original_wear(*args, **kwargs)
+
+    monkeypatch.setattr(engine_module, "integrated_system_wear", observe_wear)
     first = engine._advance_ordinary_causal_candidate(state, 10.0)
     second = engine._advance_ordinary_causal_candidate(state, 8.0)
     assert (first.selection.advance_galactic_s, second.selection.advance_galactic_s) == (2.0, 8.0)
-    for values in durations.values():
+    for name, values in durations.items():
+        if name == "wear":
+            assert values == [2.0] * len(state.ship.systems) + [8.0] * len(state.ship.systems)
+            continue
         assert values == [2.0, 8.0]
 
 

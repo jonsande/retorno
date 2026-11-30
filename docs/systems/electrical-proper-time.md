@@ -90,3 +90,30 @@ state changes. B2D2 leaves the productive equations and path unchanged.
 Wear-driven generation and distribution transitions still require a
 reliable health cut before their changed electrical conditions may be used
 for a following interval. An unpredicted change rolls back its candidate.
+
+## Internal B2D2B endpoint regulation
+
+The causal candidate uses the same productive electrical slice to integrate
+energy, drone charging and timers under the initially regulated load. When
+`power_limits` selects a timed shed at the leg endpoint, the slice defers that
+terminal action. After the old regime's wear is accounted for, the
+productive zero-duration slice performs the shed and refreshes load, quality
+and brownout. The next candidate recomputes its limits, and job and known
+radio conditions are rechecked. A timed shed encountered before the selected
+endpoint rejects the candidate. An empty battery that first produces
+brownout exactly at the endpoint contributes no preceding brownout seconds.
+
+Energy is checked against the existing battery forecast for the pre-shed
+load. The historical ordinary and physical-navigation calls retain the
+default slice behavior and electrical equations. Wear-driven health cuts
+remain B2D2C work.
+
+The internal causal slice uses `power_limits` for the active side of exact
+quality and SoC thresholds. Equality with a descending trajectory enters the
+lower regime; equality with an ascending or stationary trajectory does not.
+This applies to the critical-quality timer, low-SoC regulation and quality
+collapse. The timer has no clock-size-dependent early-shed tolerance in this
+path: a shed occurs at its selected frontier, after preceding wear. Zero-time
+settlement blocks if executable electrical regulation remains pending rather
+than recording its limit as resolved. These B2D2B-F rules do not change the
+default historical or physical-navigation slice.

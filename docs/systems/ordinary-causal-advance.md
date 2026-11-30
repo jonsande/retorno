@@ -579,23 +579,69 @@ zero-ETA repair successor, still settle before the terminal check.
 Existing `power_limits` continue to select battery empty/full, SoC, quality,
 charging and regulation cuts. The productive electrical integrator and its
 zero-time shedding remain the only state writers. B2D2 did not change those
-equations. A candidate with an unforeseen system-state change, hull floor or
-receiver-regime change still rolls back; the last committed leg remains
-available for resumption. The stage's final sampled quality, radiation and
-wear mean a health transition cannot yet be forecast reliably from a fixed
-point rate. In particular, `power_core` generation changes, distribution
-collapse/restoration, `core_os`/`life_support` degradation, radio availability
-and job eligibility caused by wear remain blocked when encountered inside a
-leg. B2D3 still owns drone maintenance and alert ageing. No productive
-ordinary or physical-navigation path is switched to this coordinator.
+equations. B2D2B below resolves selected electrical endpoint changes and
+varying quality. An unforeseen health-state change or hull floor still rolls
+back; the last committed leg remains available for resumption. B2D2C owns
+wear-derived health and hull cuts; B2D3 owns drone maintenance and alert
+ageing. No productive ordinary or physical-navigation path is switched to
+this coordinator.
 
 Directed validation: `tests/test_temp_01b2d2.py` covers expiry, restoration,
 immediate `core_os` shutdown, arrival/work ties, battery empty/recharge and
 rollback of an unsupported wear transition. A full unsimplified sandbox new
 game at seed 1810 advanced both 30 G seconds and 3600 G seconds on this
-internal path with no block. A 1,000,000-second request committed
-4624.000000000002 G seconds, then blocked the next candidate. Its selected
-next cut was a `low_quality_shed_timer` at +10 G seconds; the productive
-stage changes a system at that cut before applying its final sampled wear.
-The candidate is discarded rather than applying post-shed conditions to the
-preceding ten seconds. This is the next concrete electrical/wear dependency.
+internal path with no block. Before B2D2B, a 1,000,000-second request
+committed 4624.000000000002 G seconds and blocked at the next
+`low_quality_shed_timer` cut, +10 G seconds.
+
+## B2D2B: electrical interval and terminal regulation
+
+The internal candidate settles initial zero-time regulation before selecting
+the leg. It captures regulated generation, load, charging allocation, battery
+energy, operating mode, brownout persistence and system wear factors. The
+productive electrical slice integrates energy, charging and timers for the
+selected proper-time duration. At a selected timed-shedding frontier it
+defers the terminal shed until the preceding interval's wear is priced. A
+productive zero-duration regulation resolves that shed at the frontier. The
+next candidate rebuilds its forecast from the resulting state.
+
+System wear combines `nav_electricity.integrate_quality` and physical
+navigation's `integrated_system_wear`: the exact piecewise-affine quality
+integral under the pre-shed electrical snapshot, coupled radiation/hull
+exposure and the productive ordinary wear coefficients. At rest the ambient
+field is fixed; legacy transit uses its existing linear endpoint radiation
+interpolation on a constant-speed coast segment. Drone dose uses that
+segment's galactic radiation integral. This avoids retroactive post-shed
+pricing and a constant initial-quality sample. A brownout first born at an
+empty-battery endpoint starts its persistence clock at zero there. The
+historical tick and physical navigation are unchanged.
+
+One selected timed shed may change a noncritical system at the endpoint.
+Jobs are rechecked for interruption and queued eligibility, and known radio
+admission is probed against the terminal receiver state. An unselected system
+transition, health-band change, unexpected energy debit or hull floor still
+rejects the disposable candidate. B2D2C must select the first wear-derived
+system-health and hull boundary before those transitions can be committed.
+If a legacy transit field varies but has no positive physical distance, the
+candidate blocks instead of fabricating an exposure.
+
+Directed `tests/test_temp_01b2d2b.py` covers exact endpoint shedding, energy
+and wear across it, varying quality, battery and brownout cuts, subdivision,
+job/radio revalidation, rollback and terminal survival. The full seed-1810
+sandbox probe now confirms the +10 G shedding cut and completes the
+1,000,000 G-second request without a technical block.
+
+### B2D2B-F: exact electrical threshold direction
+
+At an exact critical-quality, low-SoC or quality-collapse threshold, the
+internal causal integrator now uses the same crossing direction as the
+selector's `power_limits`. A descending equality applies the post-crossing
+regime; ascending and stationary equality retain the upper regime. A
+critical-quality timer therefore accrues during the full pre-shed interval
+when quality starts exactly at 0.4 and descends. Timed shedding is deferred
+until its selected endpoint; the causal timer comparison does not advance it
+by a clock-dependent tolerance. Instant settlement only records a zero-time
+electrical limit as resolved after any executable regulation has actually
+completed. Energy, pre-shed wear and subsequent job/radio checks keep the
+B2D2B order. The default historical and physical paths remain unchanged;
+wear-derived boundaries still belong to B2D2C.

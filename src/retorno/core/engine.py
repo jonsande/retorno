@@ -1955,6 +1955,104 @@ class Engine:
 
         return p_load, p_gen, power_quality
 
+    def _integrate_ordinary_causal_duration_stage(
+        self, state: GameState, dt: float, dt_ship: float,
+        repair_start: _PassiveRepairContext, events: list[Event], *,
+        battery_empty_cut: bool, timed_shed_cut: bool,
+    ) -> tuple[float, float, float, tuple, tuple]:
+        """Price one selected causal leg before its terminal power regulation.
+
+        The productive electricity integrator still owns energy, charging,
+        timers and shedding. Its terminal state cannot price preceding wear.
+        """
+        events.extend(self._enforce_distribution_collapse(state))
+        state.ship.power.p_gen_kw = self._compute_p_gen(state)
+        snapshot = capture_power_snapshot(
+            state, state.ship.power.p_gen_kw, self._compute_load_kw(state))
+        env_rad = self._compute_env_radiation_rad_per_s(state)
+        start_rad = env_rad
+        if state.ship.in_transit:
+            nodes = state.world.space.nodes
+            origin = nodes.get(state.ship.transit_from)
+            destination = nodes.get(state.ship.transit_to)
+            start_t = state.ship.transit_start_t
+            arrival_t = state.ship.arrival_t
+            if origin and destination and arrival_t > start_t:
+                fraction = self._clamp((state.clock.t - dt - start_t) /
+                                       (arrival_t - start_t))
+                from_rad = max(0.0, float(origin.radiation_rad_per_s))
+                to_rad = max(0.0, float(destination.radiation_rad_per_s))
+                start_rad = max(0.0, from_rad + (to_rad - from_rad) * fraction)
+        beta = (Balance.LOCAL_TRAVEL_SPEED_KM_S / SPEED_OF_LIGHT_KM_S
+                if state.ship.in_transit and state.ship.last_travel_is_local
+                else state.ship.transit_speed_ly_per_year if state.ship.in_transit
+                else 0.0)
+        segment = coast_for(MotionState(0.0, 0.0, beta, 0.0), dt)
+        distance = sample_segment(segment, dt).distance_m
+        if state.ship.in_transit and start_rad != env_rad and distance == 0.0:
+            raise OrdinaryCausalBlocked("varying legacy radiation has no physical interval")
+        exposure = integrate_segment_radiation(
+            RadiationProfile(0.0, distance if distance > 0.0 else 1.0,
+                             start_rad, env_rad),
+            segment, 0.0, dt, state.ship.hull_integrity,
+            in_transit=state.ship.in_transit,
+            hibernating=state.ship.is_hibernating,
+            god_active=state.os.god_active)
+        if not math.isclose(exposure.proper_s, dt_ship, rel_tol=1e-12, abs_tol=1e-12):
+            raise OrdinaryCausalBlocked("ordinary exposure and proper clock disagree")
+        quality_integral = integrate_quality(snapshot, exposure.proper_s)
+        brownout_sustained = (snapshot.brownout and
+            snapshot.brownout_sustained_s >= Balance.BROWNOUT_SUSTAINED_AFTER_S)
+        wear = {key: integrated_system_wear(
+            system, exposure, quality_integral.quality_proper_s,
+            in_transit=state.ship.in_transit, op_mode=state.ship.op_mode,
+            brownout_sustained=brownout_sustained, god_active=state.os.god_active)
+            for key, system in state.ship.systems.items()}
+        before_power = tuple((key, system.state, system.forced_offline)
+                             for key, system in state.ship.systems.items())
+        events.extend(self._integrate_power_interval(
+            state, dt_ship, defer_terminal_shed=timed_shed_cut,
+            causal_regulation=True))
+        if battery_empty_cut and not snapshot.brownout and state.ship.power.brownout:
+            # The productive slice samples brownout after updating energy.
+            # A deficit born exactly at the selected empty-battery endpoint
+            # has occupied zero seconds of the preceding causal leg.
+            state.ship.power.brownout_sustained_s = 0.0
+        after_continuous = tuple((key, system.state, system.forced_offline)
+                                 for key, system in state.ship.systems.items())
+        if before_power != after_continuous:
+            raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
+        after_snapshot = capture_power_snapshot(
+            state, self._compute_p_gen(state), self._compute_load_kw(state))
+        if "battery_energy_changed_unexpectedly" in invalidation_reasons(
+                snapshot, after_snapshot, elapsed_proper_s=dt_ship):
+            raise OrdinaryCausalBlocked("ordinary electrical energy disagrees with its selected interval")
+        state.ship.radiation_env_rad_per_s = env_rad
+        state.ship.hull_integrity = exposure.hull_end
+        internal_rad = self._compute_internal_radiation_rad_per_s(state, env_rad)
+        events.extend(self._update_ship_radiation_level_alerts(state, env_rad, internal_rad))
+        if not state.os.god_active:
+            for key, system in state.ship.systems.items():
+                system.health = max(0.0, system.health - wear[key])
+                self._apply_health_state(system, state, events, cause="degradation")
+        if tuple((key, system.state, system.forced_offline)
+                 for key, system in state.ship.systems.items()) != after_continuous:
+            raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
+        if timed_shed_cut:
+            # A zero-duration productive regulation resolves the selected
+            # shedding frontier after the old electrical regime's wear.
+            events.extend(self._integrate_power_interval(
+                state, 0.0, causal_regulation=True))
+        after_power = tuple((key, system.state, system.forced_offline)
+                            for key, system in state.ship.systems.items())
+        self._apply_radiation(state, dt, exposure.environmental_galactic_rad / dt)
+        self._update_drone_maintenance(
+            state, dt, repair_proper_dt=dt_ship, repair_start=repair_start)
+        events.extend(self._update_drone_radiation_level_alerts(state))
+        events.extend(self._update_drone_battery_alerts(state))
+        return (state.ship.power.p_load_kw, state.ship.power.p_gen_kw,
+                state.ship.power.power_quality, before_power, after_power)
+
     def _finish_ordinary_outer_call(
         self, state: GameState, dt: float, p_load: float, p_gen: float,
         power_quality: float, events: list[Event],
@@ -5578,7 +5676,8 @@ class Engine:
                                    for key, system in state.ship.systems.items())
             events.extend(self._enforce_distribution_collapse(state))
             state.ship.power.p_gen_kw = self._compute_p_gen(state)
-            events.extend(self._integrate_power_interval(state, 0.0))
+            events.extend(self._integrate_power_interval(
+                state, 0.0, causal_regulation=True))
             systems_after = tuple((key, system.state, system.forced_offline)
                                   for key, system in state.ship.systems.items())
             if systems_before != systems_after:
@@ -5586,8 +5685,23 @@ class Engine:
 
             snapshot = capture_power_snapshot(
                 state, self._compute_p_gen(state), self._compute_load_kw(state))
+            zero_limits = tuple(limit for limit in power_limits(snapshot)
+                                if limit.time_s == 0.0)
+            shed_candidates = tuple(system for system in state.ship.systems.values()
+                                    if not system.forced_offline
+                                    and system.state != SystemState.OFFLINE)
+            if any(
+                limit.kind in {"low_quality_timer_reset", "brownout_timer_reset"}
+                or (limit.kind in {"power_capacity_regulation", "low_soc_regulation"}
+                    and any(system.priority != 1 for system in shed_candidates))
+                or (limit.kind in {"quality_collapse_regulation", "low_quality_shed_timer"}
+                    and any(self._is_noncritical_system(system)
+                            for system in shed_candidates))
+                for limit in zero_limits
+            ):
+                raise OrdinaryCausalBlocked("unresolved instantaneous electrical regulation")
             resolved = frozenset(resolve_electrical_limit(snapshot, limit)
-                                 for limit in power_limits(snapshot) if limit.time_s == 0.0)
+                                 for limit in zero_limits)
             selection = self._select_ordinary_boundary(
                 state, horizon_s, interval, resolved_electrical=resolved,
                 coordinate_opportunities=coordinate_opportunities)
@@ -5726,17 +5840,38 @@ class Engine:
         drone_status_before = {key: drone.status for key, drone in state.ship.drones.items()}
         systems_before = tuple((key, system.state, system.forced_offline)
                                for key, system in state.ship.systems.items())
-        moving_dt, moving_dt_ship, dt_ship = self._advance_ordinary_clocks(state, dt)
+        _, _, dt_ship = self._advance_ordinary_clocks(state, dt)
         if state.clock.t != selection.at_galactic_s or state.clock.ship_elapsed_s != selection.accumulated_proper_s:
             raise OrdinaryCausalBlocked("ordinary clocks disagree with the selected cut")
-        p_load, p_gen, quality = self._integrate_ordinary_duration_stage(
-            state, dt, moving_dt, moving_dt_ship, dt_ship, False, None,
-            repair_start, events)
+        p_load, p_gen, quality, before_power, after_power = (
+            self._integrate_ordinary_causal_duration_stage(
+                state, dt, dt_ship, repair_start, events,
+                battery_empty_cut=any(cause.limit.kind == "battery_empty"
+                                      for cause in selection.causes),
+                timed_shed_cut=any(cause.limit.kind == "low_quality_shed_timer"
+                                   for cause in selection.causes)))
         systems_after = tuple((key, system.state, system.forced_offline)
                               for key, system in state.ship.systems.items())
-        if systems_before != systems_after:
+        timed_shed_cut = any(cause.limit.kind == "low_quality_shed_timer"
+                              for cause in selection.causes)
+        power_changes = [(before, after) for before, after in zip(before_power, after_power)
+                         if before != after]
+        if (systems_before != before_power or systems_after != after_power
+                or len(before_power) != len(after_power)
+                or (power_changes and not (
+                    timed_shed_cut and len(power_changes) == 1
+                    and power_changes[0][0][0] == power_changes[0][1][0]
+                    and power_changes[0][1][1] == SystemState.OFFLINE
+                    and power_changes[0][1][2]
+                    and state.ship.systems[power_changes[0][1][0]].auto_offline_reason == "load_shed"))):
             raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
-        if radio_monitored and radio_block_reason(state) != radio_reason_before:
+        electrical_cut = any(cause.limit.kind in {
+            "low_quality_shed_timer", "quality_025", "quality_040", "quality_055",
+            "battery_empty", "soc_10_percent", "soc_50_percent", "battery_full",
+            "brownout_sustained", "drone_charge_soc_floor", "drone_battery_full",
+        } for cause in selection.causes)
+        if (radio_monitored and radio_block_reason(state) != radio_reason_before
+                and not electrical_cut):
             raise OrdinaryCausalBlocked("radio receiver regime changed inside an ordinary leg")
         if hull_before > 0.0 and state.ship.hull_integrity == 0.0:
             raise OrdinaryCausalBlocked("hull floor needs an ordinary causal cut")
@@ -9717,7 +9852,10 @@ class Engine:
 
         return None
 
-    def _integrate_power_interval(self, state: GameState, dt_ship: float) -> list[Event]:
+    def _integrate_power_interval(
+        self, state: GameState, dt_ship: float, *, defer_terminal_shed: bool = False,
+        causal_regulation: bool = False,
+    ) -> list[Event]:
         """Integrate ordinary ship electricity and regulation in onboard seconds.
 
         Generation has been sampled by the caller for this electrical segment.
@@ -9727,16 +9865,21 @@ class Engine:
         if not math.isfinite(dt_ship) or dt_ship < 0.0:
             raise ValueError("electrical interval must be finite and nonnegative")
         if dt_ship == 0.0:
-            events, _, _ = self._integrate_power_slice(state, 0.0)
+            events, _, _ = self._integrate_power_slice(
+                state, 0.0, causal_regulation=causal_regulation)
             return events
         events: list[Event] = []
         remaining = dt_ship
         timed_shed_used = False
         while remaining > 0.0:
             slice_events, step, timed_shed = self._integrate_power_slice(
-                state, remaining, timed_shed_used=timed_shed_used)
+                state, remaining, timed_shed_used=timed_shed_used,
+                defer_terminal_shed=defer_terminal_shed,
+                causal_regulation=causal_regulation)
             if step <= 0.0 or remaining - step == remaining:
                 raise RuntimeError("electrical charging cut cannot advance")
+            if defer_terminal_shed and timed_shed and step < remaining:
+                raise OrdinaryCausalBlocked("timed shedding preceded the selected ordinary boundary")
             events.extend(slice_events)
             timed_shed_used |= timed_shed
             remaining = max(0.0, remaining - step)
@@ -9744,6 +9887,7 @@ class Engine:
 
     def _integrate_power_slice(
         self, state: GameState, dt_ship: float, *, timed_shed_used: bool = False,
+        defer_terminal_shed: bool = False, causal_regulation: bool = False,
     ) -> tuple[list[Event], float, bool]:
         """Regulate once, then cut and integrate the resulting allocation."""
         events: list[Event] = []
@@ -9758,36 +9902,49 @@ class Engine:
         available_discharge_kw = p_discharge_max if soc > 0.0 else 0.0
         p_capacity = p_gen + available_discharge_kw
 
+        def causal_limit(kind: str) -> bool:
+            snapshot = capture_power_snapshot(state, p_gen, base_load)
+            return any(limit.kind == kind for limit in power_limits(snapshot))
+
         if p_load > p_capacity:
             events.extend(self._auto_load_shed(state, p_capacity, p_load))
             base_load = self._compute_load_kw(state)
             charging = decide_drone_charging(state, p_gen, base_load)
             p_load = base_load + charging.power_kw
 
-        if 0.0 < soc < 0.10 and p_load > p_gen:
+        low_soc_regulation = (causal_limit("low_soc_regulation") if causal_regulation
+                              else 0.0 < soc < 0.10)
+        if low_soc_regulation and p_load > p_gen:
             events.extend(self._auto_load_shed(state, p_gen, p_load))
             base_load = self._compute_load_kw(state)
             charging = decide_drone_charging(state, p_gen, base_load)
             p_load = base_load + charging.power_kw
 
         power_quality_pre = self._compute_power_quality(state, p_gen, p_load)
-        if power_quality_pre < Balance.POWER_QUALITY_COLLAPSE_THRESHOLD:
+        collapse_regulation = (causal_limit("quality_collapse_regulation")
+                               if causal_regulation else
+                               power_quality_pre < Balance.POWER_QUALITY_COLLAPSE_THRESHOLD)
+        if collapse_regulation:
             events.extend(self._shed_all_noncritical(state))
             base_load = self._compute_load_kw(state)
             charging = decide_drone_charging(state, p_gen, base_load)
             p_load = base_load + charging.power_kw
             power_quality_pre = self._compute_power_quality(state, p_gen, p_load)
         power = state.ship.power
-        shedding_timer_active = (not timed_shed_used
-                                 and power_quality_pre < Balance.POWER_QUALITY_CRITICAL_THRESHOLD
-                                 and (p_load > p_gen or p_load > p_capacity))
+        shedding_timer_active = (not timed_shed_used and
+            (causal_limit("low_quality_shed_timer") if causal_regulation else
+             power_quality_pre < Balance.POWER_QUALITY_CRITICAL_THRESHOLD
+             and (p_load > p_gen or p_load > p_capacity)))
         if not shedding_timer_active:
             power.low_q_shed_timer_s = 0.0
         shed_threshold = Balance.POWER_QUALITY_SHED_INTERVAL_S
-        timer_tolerance = 16 * max(math.ulp(max(1.0, shed_threshold)),
-                                   math.ulp(max(1.0, state.clock.t)))
+        timer_tolerance = (0.0 if causal_regulation else
+            16 * max(math.ulp(max(1.0, shed_threshold)),
+                     math.ulp(max(1.0, state.clock.t))))
         immediate_timed_shed = False
         if shedding_timer_active and shed_threshold - power.low_q_shed_timer_s <= timer_tolerance:
+            if causal_regulation and defer_terminal_shed:
+                raise OrdinaryCausalBlocked("timed shedding is already due before the ordinary leg")
             events.extend(self._auto_shed_one_noncritical(state))
             power.low_q_shed_timer_s = 0.0
             immediate_timed_shed = True
@@ -9837,7 +9994,7 @@ class Engine:
                                 drone.battery + allocation.remaining)
         if shedding_timer_active:
             power.low_q_shed_timer_s += step
-        if timed_shed:
+        if timed_shed and not defer_terminal_shed:
             events.extend(self._auto_shed_one_noncritical(state))
             power.low_q_shed_timer_s = 0.0
             base_load = self._compute_load_kw(state)
