@@ -2007,6 +2007,13 @@ class Engine:
         if "battery_energy_changed_unexpectedly" in invalidation_reasons(
                 snapshot, after_snapshot, elapsed_proper_s=dt_ship):
             raise OrdinaryCausalBlocked("ordinary electrical energy disagrees with its selected interval")
+        # Drone maintenance belongs to the pre-transition bay and drone
+        # regime. Endpoint health changes and electrical shedding must not
+        # withdraw repair or decontamination earned during this interval.
+        self._update_drone_maintenance(
+            state, dt, repair_proper_dt=dt_ship, repair_start=repair_start)
+        self._apply_radiation(state, dt, exposure.environmental_galactic_rad / dt)
+        events.extend(self._update_drone_radiation_level_alerts(state))
         state.ship.radiation_env_rad_per_s = env_rad
         state.ship.hull_integrity = exposure.hull_end
         internal_rad = self._compute_internal_radiation_rad_per_s(state, env_rad)
@@ -2029,11 +2036,6 @@ class Engine:
                 state, 0.0, causal_regulation=True))
         after_power = tuple((key, system.state, system.forced_offline)
                             for key, system in state.ship.systems.items())
-        self._apply_radiation(state, dt, exposure.environmental_galactic_rad / dt)
-        self._update_drone_maintenance(
-            state, dt, repair_proper_dt=dt_ship, repair_start=repair_start)
-        events.extend(self._update_drone_radiation_level_alerts(state))
-        events.extend(self._update_drone_battery_alerts(state))
         return (state.ship.power.p_load_kw, state.ship.power.p_gen_kw,
                 state.ship.power.power_quality, before_power, after_wear,
                 after_power)
@@ -5343,7 +5345,8 @@ class Engine:
         return context
 
     def _prepare_job_at_boundary(
-        self, state: GameState, job_id: str, context: _JobActivationContext,
+        self, state: GameState, job_id: str, context: _JobActivationContext, *,
+        ordinary_causal: bool = False,
     ) -> tuple[str, list[Event]]:
         """Apply productive activation, reserve and interruption checks once.
 
@@ -5353,6 +5356,10 @@ class Engine:
         job = state.jobs.jobs.get(job_id)
         if not job or job.status in (JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED):
             return "terminal", []
+        if ordinary_causal:
+            interrupted = self._interrupt_disabled_drone_job(state, job)
+            if interrupted is not None:
+                return "terminal", [interrupted]
         if job.status == JobStatus.QUEUED:
             if job.owner_id and job.owner_id in context.running_owners:
                 return "skip", []
@@ -5420,19 +5427,31 @@ class Engine:
         # The causal coordinator rejects positive cuts that cannot advance G.
         return at if at <= job.eta_s else None
 
-    def _begin_job_interval(self, state: GameState) -> tuple[_JobInterval, list[Event]]:
+    def _begin_job_interval(
+        self, state: GameState, *, ordinary_causal: bool = False,
+    ) -> tuple[_JobInterval, list[Event]]:
         """Activate eligible jobs at this instant, without advancing ETA or RNG.
 
         A future causal consumer must record returned events, integrate the
         preceding interval, then advance and resolve this one-use slice.
         Calling this again after resolution reevaluates newly unblocked queues.
         """
+        events: list[Event] = []
+        if ordinary_causal:
+            # Remove disabled operators before computing owner occupancy, so
+            # a queued recovery reboot can start at this same instant.
+            for job_id in list(state.jobs.active_job_ids):
+                job = state.jobs.jobs.get(job_id)
+                if job is not None:
+                    interrupted = self._interrupt_disabled_drone_job(state, job)
+                    if interrupted is not None:
+                        events.append(interrupted)
         context = self._job_activation_context(state)
         running: list[str] = []
         terminal: list[str] = []
-        events: list[Event] = []
         for job_id in list(state.jobs.active_job_ids):
-            disposition, prepared_events = self._prepare_job_at_boundary(state, job_id, context)
+            disposition, prepared_events = self._prepare_job_at_boundary(
+                state, job_id, context, ordinary_causal=ordinary_causal)
             events.extend(prepared_events)
             if disposition == "run":
                 running.append(job_id)
@@ -5544,19 +5563,29 @@ class Engine:
             rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
             for drone_id in sorted(state.ship.drones):
                 drone = state.ship.drones[drone_id]
-                if (not drone.autorecall_enabled or drone.status != DroneStatus.DEPLOYED
-                        or self._drone_has_active_job(state, drone_id, JobType.RECALL_DRONE)):
+                if drone.status != DroneStatus.DEPLOYED:
                     continue
-                reserve = self._drone_return_reserve(state, drone) + 1e-12
-                if drone.battery <= reserve:
-                    until_reserve = 0.0
-                elif rate > 0:
-                    until_reserve = (drone.battery - reserve) / rate
-                else:
-                    continue
-                limits.append(TemporalLimit(
-                    f"drone_return_reserve:{drone_id}", "galactic", until_reserve,
-                    validity="fixed_idle_drain_and_return_reserve"))
+                if rate > 0.0:
+                    low = (self._drone_profile(state, drone).battery_max_effective
+                           * Balance.DRONE_LOW_BATTERY_THRESHOLD)
+                    if not drone.low_battery_warned and drone.battery > low:
+                        limits.append(TemporalLimit(
+                            f"drone_low_battery:{drone_id}", "galactic",
+                            (drone.battery - low) / rate,
+                            validity="deployed_idle_drain"))
+                    if drone.battery > 0.0:
+                        limits.append(TemporalLimit(
+                            f"drone_battery_empty:{drone_id}", "galactic",
+                            drone.battery / rate, validity="deployed_idle_drain"))
+                    if (drone.autorecall_enabled
+                            and not self._drone_has_active_job(
+                                state, drone_id, JobType.RECALL_DRONE)):
+                        reserve = self._drone_return_reserve(state, drone) + 1e-12
+                        if drone.battery > reserve:
+                            limits.append(TemporalLimit(
+                                f"drone_return_reserve:{drone_id}", "galactic",
+                                (drone.battery - reserve) / rate,
+                                validity="fixed_idle_drain_and_return_reserve"))
         for key in interval.job_keys:
             job = state.jobs.jobs[key]
             if job.status != JobStatus.RUNNING:
@@ -5577,6 +5606,84 @@ class Engine:
         duration = preliminary.advance_galactic_s
         profile, segment = self._ordinary_causal_radiation_geometry(
             state, state.clock.t, duration)
+        # Drone dose is accrued by the productive environmental integral. Cut
+        # where its piecewise decay/alert regime changes, before pricing the
+        # following interval at the new dose.
+        exposure_at = lambda elapsed: integrate_segment_radiation(
+            profile, segment, 0.0, elapsed, state.ship.hull_integrity,
+            in_transit=state.ship.in_transit,
+            hibernating=state.ship.is_hibernating,
+            god_active=state.os.god_active).environmental_galactic_rad
+        dose_over_leg = exposure_at(duration)
+        decon_rate = float(self._drone_bay_support_snapshot(state)["decon_rate"])
+        for drone_id in sorted(state.ship.drones):
+            drone = state.ship.drones[drone_id]
+            if drone.status == DroneStatus.DOCKED:
+                if decon_rate > 0.0:
+                    for threshold in (0.0, Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
+                                      Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
+                                      Balance.RAD_LEVEL_DRONE_DOSE_EXTREME):
+                        if 0.0 <= threshold < drone.dose_rad:
+                            limits.append(TemporalLimit(
+                                f"drone_decon:{drone_id}", "galactic",
+                                (drone.dose_rad - threshold) / decon_rate,
+                                validity="bay_decontamination"))
+                continue
+            if not state.os.god_active and drone.shield_factor > 0.0 and dose_over_leg > 0.0:
+                for threshold in sorted({Balance.DRONE_RAD_DOSE_WARN,
+                                         Balance.DRONE_RAD_DOSE_HIGH,
+                                         Balance.DRONE_RAD_DOSE_CRITICAL,
+                                         Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
+                                         Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
+                                         Balance.RAD_LEVEL_DRONE_DOSE_EXTREME}):
+                    needed = (threshold - drone.dose_rad) / drone.shield_factor
+                    if not 0.0 < needed <= dose_over_leg:
+                        continue
+                    low, high = 0.0, duration
+                    for _ in range(60):
+                        middle = (low + high) / 2.0
+                        if exposure_at(middle) >= needed:
+                            high = middle
+                        else:
+                            low = middle
+                    limits.append(TemporalLimit(
+                        f"drone_dose:{drone_id}", "galactic", high,
+                        validity="integrated_environmental_dose"))
+            if not state.os.god_active and Balance.DRONE_BASE_DECAY_PER_S > 0.0:
+                decay = (Balance.DRONE_BASE_DECAY_PER_S
+                         * self._drone_rad_decay_mult(drone.dose_rad))
+                if drone.integrity > 0.0:
+                    limits.append(TemporalLimit(
+                        f"drone_integrity:{drone_id}", "galactic",
+                        drone.integrity / decay,
+                        validity="current_dose_decay_band"))
+                # The productive recall gate compares a ratio with the
+                # effective maximum and accepts equality. Select the first
+                # lower representable integrity, not the equal value.
+                maximum = max(0.000001, float(
+                    self._drone_profile(state, drone).integrity_max_effective))
+                recall_minimum = Balance.DRONE_RECALL_MIN_INTEGRITY * maximum
+                # Align the rounded product with the productive division
+                # comparison, including the ULP adjacent to equality.
+                for _ in range(8):
+                    if recall_minimum / maximum >= Balance.DRONE_RECALL_MIN_INTEGRITY:
+                        break
+                    recall_minimum = math.nextafter(recall_minimum, math.inf)
+                else:
+                    raise OrdinaryCausalBlocked("drone recall integrity gate is not representable")
+                for _ in range(8):
+                    prior = math.nextafter(recall_minimum, -math.inf)
+                    if prior / maximum < Balance.DRONE_RECALL_MIN_INTEGRITY:
+                        break
+                    recall_minimum = prior
+                else:
+                    raise OrdinaryCausalBlocked("drone recall integrity gate is not representable")
+                below_recall = math.nextafter(recall_minimum, -math.inf)
+                if drone.integrity > below_recall:
+                    limits.append(TemporalLimit(
+                        f"drone_recall_integrity:{drone_id}", "galactic",
+                        (drone.integrity - below_recall) / decay,
+                        validity="effective_integrity_recall_gate"))
         radiological = radiation_limits(
             profile, segment, 0.0, state.ship.hull_integrity,
             in_transit=state.ship.in_transit,
@@ -5712,7 +5819,8 @@ class Engine:
                     events.extend(ensure_exploration_recovery(state, "arrival"))
             events.extend(self._update_drone_battery_alerts(state))
 
-            interval, prepared = self._begin_job_interval(state)
+            interval, prepared = self._begin_job_interval(
+                state, ordinary_causal=True)
             events.extend(prepared)
             core_os = state.ship.systems.get("core_os")
             if core_os and core_os.state == SystemState.OFFLINE:
@@ -5722,7 +5830,8 @@ class Engine:
                     state.clock.t, state.clock.ship_elapsed_s, 0.0, ()), events
             if self._next_job_completion_s(state, interval) == 0.0:
                 self._advance_job_timers(state, interval, 0.0)
-                finished, resolved = self._resolve_job_interval(state, interval)
+                finished, resolved = self._resolve_job_interval(
+                    state, interval, revalidate_drone_reserve=True)
                 events.extend(finished)
                 if not resolved:
                     raise OrdinaryCausalBlocked("zero-time job did not resolve")
@@ -5889,16 +5998,6 @@ class Engine:
                 (any(op.status == "pending" for op in state.world.radio_opportunities.values())
                  or state.world.recovery_plans)):
             raise OrdinaryCausalBlocked("radio or recovery opportunity needs outer coordination")
-        idle_rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
-        if idle_rate > 0.0:
-            for drone in state.ship.drones.values():
-                if drone.status != DroneStatus.DEPLOYED or drone.low_battery_warned:
-                    continue
-                low_energy = (self._drone_profile(state, drone).battery_max_effective
-                              * Balance.DRONE_LOW_BATTERY_THRESHOLD)
-                if 0.0 < (drone.battery - low_energy) / idle_rate < dt:
-                    raise OrdinaryCausalBlocked("drone low-battery alert needs a causal cut")
-
         repair_start = self._passive_repair_context(state)
         radio_monitored = coordinated and any(
             op.status == "pending" and op.emitter and op.emission
@@ -5982,7 +6081,18 @@ class Engine:
                 raise OrdinaryCausalBlocked("selected ordinary arrival did not resolve")
             if not coordinated:
                 events.extend(ensure_exploration_recovery(state, "arrival"))
-        finished, _ = self._resolve_job_interval(state, interval)
+        # Arrival precedes work at an exact tie. Battery notices may disable
+        # a drone or enqueue its return, and therefore precede job effects.
+        events.extend(self._update_drone_battery_alerts(state))
+        disabled = {key for key, before in drone_status_before.items()
+                    if before == DroneStatus.DEPLOYED
+                    and state.ship.drones[key].status == DroneStatus.DISABLED}
+        if disabled and not all(any(
+                cause.limit.kind == f"drone_battery_empty:{key}"
+                for cause in selection.causes) for key in disabled):
+            raise OrdinaryCausalBlocked("drone disabled without an ordinary battery cut")
+        finished, _ = self._resolve_job_interval(
+            state, interval, revalidate_drone_reserve=True)
         events.extend(finished)
         # Activate newly unblocked queues and close zero-ETA successors at the
         # same instant. Their duration and risk start only on the next leg.
@@ -6130,7 +6240,8 @@ class Engine:
         interval.dt_s = dt
 
     def _resolve_job_interval(
-        self, state: GameState, interval: _JobInterval, *, remove_terminal: bool = True,
+        self, state: GameState, interval: _JobInterval, *,
+        remove_terminal: bool = True, revalidate_drone_reserve: bool = False,
     ) -> tuple[list[Event], tuple[str, ...]]:
         """Resolve productive risk and due effects once, in scheduler order.
 
@@ -6149,6 +6260,20 @@ class Engine:
                 # An earlier same-instant outcome can cancel a later job.
                 completed.append(job_id)
                 continue
+            if revalidate_drone_reserve:
+                interrupted = self._interrupt_disabled_drone_job(state, job)
+                if interrupted is not None:
+                    events.append(interrupted)
+                    completed.append(job_id)
+                    continue
+                required = self._drone_task_reserve_requirement(state, job)
+                if required is not None:
+                    events.extend(self._cancel_drone_task_for_return(state, job))
+                    events.append(self._drone_reserve_block_event(state, job.owner_id, required))
+                    events.extend(self._enqueue_drone_autorecall(
+                        state, state.ship.drones[job.owner_id]))
+                    completed.append(job_id)
+                    continue
             if interval.causal:
                 interrupted = self._check_job_interruption(state, job)
                 if interrupted is not None:
@@ -6585,6 +6710,28 @@ class Engine:
             state.ship.manifest_dirty = True
             job.params["repair_scrap_refunded"] = already_refunded + refund
         return refund
+
+    def _interrupt_disabled_drone_job(self, state: GameState, job: Job) -> Event | None:
+        """Apply the ordinary causal operator gate without advancing work.
+
+        Productive physical and historical schedulers do not call this gate.
+        Recovery reboot remains executable while its owner is disabled.
+        """
+        if job.status not in {JobStatus.QUEUED, JobStatus.RUNNING}:
+            return None
+        owner = state.ship.drones.get(job.owner_id)
+        if (owner is None or owner.status != DroneStatus.DISABLED
+                or job.job_type == JobType.REBOOT_DRONE):
+            return None
+        refunded = self._refund_reserved_repair_scrap(state, job)
+        return self._make_job_outcome_event(
+            state, job, EventType.JOB_FAILED, Severity.WARN,
+            SourceRef(kind="drone", id=owner.drone_id),
+            f"Drone job interrupted: {owner.drone_id} disabled",
+            data={"message_key": "job_failed_drone_disabled",
+                  "drone_id": owner.drone_id,
+                  "job_type": job.job_type.value,
+                  "scrap_refunded": refunded})
 
     def _maybe_fail_repair_job(self, state: GameState, job: Job) -> Event | None:
         if job.job_type not in {JobType.REPAIR_SYSTEM, JobType.REPAIR_DRONE, JobType.SELFTEST_REPAIR}:

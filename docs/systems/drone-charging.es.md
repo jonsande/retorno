@@ -40,3 +40,12 @@ batería de un dron. Sin recarga activa no se añaden cortes de recarga.
 
 Pruebas dirigidas: `tests/test_pt001_07b.py`. Resultados y límites de la
 intervención se registran en `docs/testing/pt001-07b-review.es.md`.
+
+## Coordinación ordinaria interna en B2D3A
+
+La vía causal ordinaria mantiene esta asignación productiva de recarga en P
+dentro de cada tramo eléctrico seleccionado. Sus cortes de suelo SoC y de
+batería de dron llena siguen recalculando la asignación; un deslastre de bahía
+en el extremo solo modifica tramos posteriores. Las pruebas dirigidas cubren
+recarga normal y lenta y reserva protegida del 25 %. No cambian las ecuaciones
+de recarga ni la navegación física productiva.

@@ -101,3 +101,29 @@ iniciar, cambios de capacidad/umbral, esperas grandes, umbrales bajos, drones ya
 agotados, diagnóstico localizado, guardado/carga, movimiento/reparación compuestos
 y entrada real de Textual en ambos idiomas con debug pausado. Véase el [informe
 de validación](../testing/drone-autorecall-review.es.md).
+
+## Coordinación ordinaria interna en B2D3A
+
+El selector ordinario interno detiene la descarga de un dron desplegado en
+la reserva de retorno, el umbral de batería baja y el agotamiento. En el
+extremo, los trabajos activos reciben primero el ETA transcurrido y la
+exposición de riesgo. Tras una llegada en empate, las funciones productivas
+de avisos y autorretorno pueden deshabilitar el dron, cancelar trabajos en
+cola con una única devolución de chatarra y encolar el retorno antes de
+resolver el trabajo vencido. Un trabajo activo que puede completarse de
+forma segura en esa misma frontera conserva su finalización. No se crean
+nuevas oportunidades de retorno tras un apagado terminal de core_os. Siguen
+vigentes los costes, requisitos y reglas de trabajos existentes.
+En un corte de batería agotada, un operador deshabilitado no puede completar
+un trabajo propio; se devuelve una sola vez la chatarra de reparación
+reservada y se registra una interrupción localizada después de descontar el
+ETA y riesgo transcurridos.
+
+B2D3A-F también rechaza durante la preparación ordinaria interna a operadores
+ya deshabilitados, incluso en trabajos `MOVE_DRONE` en cola o de duración cero,
+sin cobrar tiempo, riesgo ni energía de trabajo futuros. Un `REBOOT_DRONE` en
+cola conserva la recuperación existente. El selector interno de autorretorno
+usa el máximo efectivo de integridad, incluidas las modificaciones instaladas;
+la igualdad con la proporción mínima productiva sigue siendo válida y el corte
+es estrictamente inferior. Los niveles descendentes de descontaminación y sus
+avisos siguen asignados a B2D3B.

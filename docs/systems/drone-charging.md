@@ -38,3 +38,11 @@ added without active charging.
 
 Targeted tests: `tests/test_pt001_07b.py`. Intervention results and limits are
 recorded in `docs/testing/pt001-07b-review.md`.
+
+## Internal ordinary coordination in B2D3A
+
+The ordinary causal path keeps this productive P-time charging allocation
+inside each selected electrical leg. Its SoC floor and full-drone cuts still
+recompute allocation; endpoint bay shedding changes only later legs. Directed
+tests cover normal and slow charging and the protected 25% reserve. Neither
+the charging equations nor productive physical navigation change.

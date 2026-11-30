@@ -21,7 +21,9 @@ unimplemented, and **proposal** needs a technical decision.
 - **Implemented in TEMP-01B1A:** passive repair opportunities for physically
   docked bay drones use persisted ship-proper progress and the existing
   scrap, degradation and failure calibration. Mid-interval ordinary condition
-  changes retain the documented B2 limit. Owner:
+  changes are coordinated on the internal ordinary path in B2D3A; the
+  historical ordinary and productive physical paths retain their documented
+  limits. Owner:
   [passive drone repair](../systems/drone-passive-repair.md).
 - **Implemented in TEMP-01B1B:** emergency jobs accumulate persistent hazard
   during effective execution; physical travel cuts at a forecast failure.

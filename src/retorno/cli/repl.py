@@ -1402,6 +1402,10 @@ def render_events(state, events, origin_override: str | None = None) -> None:
             "en": "Repair interrupted: operator drone is no longer at {target_sector_id} ({drone_id} at {drone_sector_id})",
             "es": "Reparación interrumpida: el dron operador ya no está en {target_sector_id} ({drone_id} en {drone_sector_id})",
         },
+        "job_failed_drone_disabled": {
+            "en": "Drone job interrupted: {drone_id} is disabled (scrap refund: {scrap_refunded})",
+            "es": "Trabajo de dron interrumpido: {drone_id} está deshabilitado (chatarra devuelta: {scrap_refunded})",
+        },
         "job_failed_repair_auto_move_confirmation_required": {
             "en": (
                 "Repair waiting for decision: {drone_id} is in {drone_sector_id}, "

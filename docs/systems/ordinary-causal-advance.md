@@ -694,3 +694,48 @@ the next crossing below an advanced G or P clock's resolution. The zero-health
 threshold remains inclusive. If health already equals a strict threshold and
 its genuine next crossing cannot advance the absolute clock, the candidate
 still blocks and rolls back; no clock tolerance moves that transition early.
+
+### B2D3A: drone maintenance and transition frontiers
+
+The internal ordinary selector cuts deployed idle drain at low battery,
+empty battery and automatic return reserve, and cuts external dose at the
+productive warning/decay bands. It also selects docked decontamination bands
+and deployed integrity floors. Repair opportunities retain the existing
+one-second P cadence, stable drone-ID tie order, scrap cost and RNG; no
+one-second G cuts are introduced. Charging remains in the productive
+electrical P-time integrator, including its SoC and full-battery cuts.
+
+Continuous charging, deployed drain, decontamination and passive repair use
+the regime at the start of each selected leg. External dose is applied at
+the endpoint, so a newly crossed dose band prices the following leg. Repair
+is credited before endpoint system-health transitions and electrical shedding;
+a newly restored bay starts earning time on the next leg. Running jobs first
+receive their G-time ETA and hazard debit. Core shutdown then suppresses
+their discrete effects and later drone return opportunities. Otherwise an
+arrival precedes battery notices and automatic return, which precede job
+effects and queue revalidation. A depleted deployed drone is disabled only at
+its selected empty-battery frontier.
+
+Directed tests cover bay shedding and wear, concurrent repair and RNG,
+normal/slow charging, battery and dose cuts, return/job ties, save/load,
+rollback and terminal survival. The full seed-1810 internal request remains
+successful. The historical ordinary path and productive physical navigation
+are unchanged. Alert ageing and its ordinary thresholds remain B2D3B;
+broader activation and migration work remains B2E and later TEMP-01 phases.
+
+### B2D3A-F: disabled operators and effective integrity
+
+The internal ordinary scheduler rejects queued and running work owned by a
+disabled drone during preparation, before assigning owner occupancy or drawing
+work power, ETA or emergency exposure. Zero-duration resolution and positive
+endpoint revalidation use the same interruption event and one-time reserved
+repair-scrap refund. Elapsed work before a drone becomes disabled at an endpoint
+remains debited. `REBOOT_DRONE` retains its productive recovery exception, so a
+queued reboot may start as soon as the disabled owner's prior job is removed.
+Physical navigation and the historical ordinary scheduler retain their paths.
+
+The automatic-return integrity cut now uses the drone's effective integrity
+maximum, as does productive admission. Equality still passes the admission
+gate; the selector targets the first representable value below it. A crossing
+too small to advance the absolute clock remains an explicit transactional
+block. Descending decontamination levels and their notices remain B2D3B.

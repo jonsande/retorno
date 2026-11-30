@@ -56,7 +56,7 @@ especificación vigente. Los documentos técnicos propietarios están en
 | PT001-01/09 | B implementado; validación general definitiva completada | El tiempo automático conserva la deuda activa tras plazos incumplidos y la recupera con pasos acotados y cesiones. Pausas, avance manual, hibernación, errores y cierre descartan la deuda; los reinicios permitidos comienzan épocas nuevas. Superadas 727 pruebas y 169 subpruebas. Quedan abiertos la sobrecarga sostenida y la percepción en terminal real; véase el [diagnóstico](../testing/pt001-01-09-diagnosis.es.md). |
 | PT001-06 | 06A: carga protegida; transición causal pendiente | La partida real carga en CLI y Textual; el avance se pausa y se informa cuando `core_os` ya está apagado durante tránsito físico. Se impide apagar `core_os` o `life_support` mediante comandos públicos mientras hay tránsito físico. El terminal apagado conserva sus restricciones: la partida afectada no puede reanudar el viaje sin una futura transición causal de supervivencia, fuera de 06A. |
 | PT001-07 | Aprobado; validación general definitiva completada | Recarga variable y reserva con umbral del 25 %, contabilidad energética y cortes causales tras la regulación eléctrica efectiva. Superadas 677 pruebas y 169 subpruebas. |
-| TEMP-01 | B1A/B1B/B1C consolidados; B2A/B2B/B2C aprobados; B2D1/F interna; supervivencia B2D2/F aprobada; B2D2B/F y B2D2C/F implementadas internamente | La [reparación pasiva de bahía](../systems/drone-passive-repair.es.md) usa oportunidades persistentes por segundo propio. El [riesgo de emergencia](../systems/emergency-job-risk.es.md), incluidas las correcciones numéricas F/F2, usa un umbral exponencial persistente y exposición acumulada. B1C extrae fases del tick ordinario histórico; F/F2 preservan las duraciones locales y la resolución de extremos físicos. Validación general definitiva ejecutada por el usuario tras B1C-F2: **771 pruebas y 169 subpruebas superadas en 484,24 s**. El [diseño causal ordinario](../systems/ordinary-causal-advance.es.md) coordina narrativa programada, ventanas de radio conocidas, recuperación y vencimiento exacto de la gracia de soporte vital en G dentro de tramos transaccionales; B2D2-F comunica el apagado terminal en el extremo exacto y con duración cero. B2D2B separa el deslastre terminal seleccionado de la energía y el desgaste integrado del intervalo anterior, y revalida trabajos y radio. B2D2B-F alinea el sentido de cruce de umbrales eléctricos exactos entre selector e integrador causal e impide adelantar el deslastre temporizado. Una partida nueva completa con semilla 1810 termina una petición interna de 1 000 000 segundos G en la validación dirigida. El avance ordinario productivo sigue siendo histórico. B2D2C selecciona cortes integrados de salud de sistemas, suelo del casco y radiación, y resuelve generación, distribución, trabajos, radio y supervivencia en sus fronteras. B2D2C-F contabiliza ETA y riesgo transcurridos antes del apagado terminal de core_os y elimina cortes redundantes de igualdad en salud estricta con relojes avanzados. B2D3 conserva mantenimiento de drones y edad de alertas antes de la activación. Todos los trabajos productivos siguen en G; las migraciones TEMP-01C/D/E/F posteriores no han comenzado. |
+| TEMP-01 | B1A/B1B/B1C consolidados; B2A/B2B/B2C aprobados; B2D1/F interna; supervivencia B2D2/F aprobada; B2D2B/F, B2D2C/F y B2D3A implementadas internamente | La [reparación pasiva de bahía](../systems/drone-passive-repair.es.md) usa oportunidades persistentes por segundo propio. El [riesgo de emergencia](../systems/emergency-job-risk.es.md), incluidas las correcciones numéricas F/F2, usa un umbral exponencial persistente y exposición acumulada. B1C extrae fases del tick ordinario histórico; F/F2 preservan las duraciones locales y la resolución de extremos físicos. Validación general definitiva ejecutada por el usuario tras B1C-F2: **771 pruebas y 169 subpruebas superadas en 484,24 s**. El [diseño causal ordinario](../systems/ordinary-causal-advance.es.md) coordina narrativa programada, ventanas de radio conocidas, recuperación y vencimiento exacto de la gracia de soporte vital en G dentro de tramos transaccionales; B2D2-F comunica el apagado terminal en el extremo exacto y con duración cero. B2D2B separa el deslastre terminal seleccionado de la energía y el desgaste integrado del intervalo anterior, y revalida trabajos y radio. B2D2B-F alinea el sentido de cruce de umbrales eléctricos exactos entre selector e integrador causal e impide adelantar el deslastre temporizado. Una partida nueva completa con semilla 1810 termina una petición interna de 1 000 000 segundos G en la validación dirigida. El avance ordinario productivo sigue siendo histórico. B2D2C selecciona cortes integrados de salud de sistemas, suelo del casco y radiación, y resuelve generación, distribución, trabajos, radio y supervivencia en sus fronteras. B2D2C-F contabiliza ETA y riesgo transcurridos antes del apagado terminal de core_os y elimina cortes redundantes de igualdad en salud estricta con relojes avanzados. B2D3A coordina ya mantenimiento de drones, fronteras de batería/dosis y retorno en la vía interna; B2D3B conserva la edad de alertas antes de la activación. Todos los trabajos productivos siguen en G; las migraciones TEMP-01C/D/E/F posteriores no han comenzado. |
 | PT001-08 | 08-F2 implementado; validación dirigida completada | La hibernación normal de Textual permanece oscura durante el procesamiento; CLI guarda silencio tras limpiar la pantalla. El debug existente muestra progreso real. Los despertares ordinarios y las emergencias legítimas conservan su secuencia. Las excepciones y los bloqueos causales devueltos pausan el tiempo automático, muestran el avance real y omiten la narración de despertar; el evento final registrado comunica una detención técnica al consultarlo después. CLI puede guardar al salir. |
 | PT001-10 | Implementado; validación dirigida completada | Diagnósticos específicos EN/ES para alimentación y salud de motores, velocidad objetivo, tránsito/acoplamiento, rutas conocidas/alcance, combustible y restricciones eléctricas o del sistema operativo. CLI, Textual y filas de rutas comparten el resultado de solo lectura. La admisión y el cobro siguen en Engine. |
 | QA-01 | Auditoría futura pendiente | Auditar los scripts de regresión excluidos de la recogida automática de pytest, revisar sus contratos vigentes y decidir expresamente cuáles deben recogerse o ejecutarse por separado. PT001-01/09-A no implementa QA-01. |
@@ -70,11 +70,35 @@ afirma que PT001-11 esté implementada; PT001-06 solo tiene la
 protección de carga y prevención de 06A. Siguen vigentes los
 contratos causales, económicos, transaccionales y de conocimiento.
 
-## Hitos pendientes
+## Trabajo inmediato de TEMP-01
 
-- **D2B2:** pendiente; definir y autorizar alcance exacto por separado.
-- **NAV-BRAKE-01C:** pendiente; definir y autorizar alcance exacto por separado.
-- **NAV-BRAKE-02:** pendiente; definir y autorizar alcance exacto por separado.
+- **TEMP-01B2D3A-F:** la admisión ordinaria interna y la resolución de duración
+  cero rechazan operadores de dron deshabilitados; `REBOOT_DRONE` sigue siendo
+  admisible. El corte de integridad usa el máximo efectivo y el cruce estricto.
+- **TEMP-01B2D3B:** pendiente la edad de alertas, incluidos los niveles
+  descendentes de descontaminación y sus avisos.
+- **TEMP-01B2E/B2V:** pendientes la activación general y la validación de una
+  partida real. Las migraciones posteriores **TEMP-01C/D/E/F** siguen pendientes.
+
+## Roadmap general posterior a TEMP-01
+
+- **PT001-06B:** transición causal de supervivencia para la partida afectada
+  en tránsito físico; solo están implementadas las protecciones de 06A.
+- **NAV-BRAKE-01B3H-D2B2:** pendiente; conserva el identificador completo del
+  hito antes registrado como D2B2.
+- **NAV-BRAKE-01C:** pendiente el estado operativo de motores asociado a
+  PT001-11.
+- **NAV-BRAKE-02:** pendientes nuevos sonidos, acontecimientos y alertas de
+  navegación.
+- **BAL-01A/B/C** y **QA-01:** pendientes la economía, las políticas de
+  mantenimiento y la auditoría de regresiones descritas en la tabla anterior.
+- **Auditoría del mantenimiento causal en navegación física:** pendiente una
+  revisión equivalente de la coordinación de mantenimiento de drones en la
+  navegación física productiva.
+- **PLAYTEST-002:** pendiente la validación en una partida real.
+- **GIT-01:** auditar la integración y valorar una posible fusión de
+  `feature/nav-brake` con la rama principal. Su primera evaluación será tras
+  B2E/B2V y una partida real de validación satisfactoria; no autoriza la fusión.
 
 Tratar incidencias en intervenciones pequeñas y revisables. Preservar partidas
 originales y cambios ajenos; aplicar las [reglas de trabajo](working-rules.es.md).

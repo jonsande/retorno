@@ -94,3 +94,25 @@ completion/failure debits, queue budgets and priority, start revalidation,
 capacity/threshold changes, large waits, low thresholds, current depleted drones,
 localized diagnostics, save/load, compound move/repair and real Textual input
 in both languages with paused debug. See the [validation report](../testing/drone-autorecall-review.md).
+
+## Internal ordinary coordination in B2D3A
+
+The internal ordinary selector stops deployed idle drain at the return reserve,
+low-battery threshold and empty battery. At an endpoint, running work first
+receives elapsed ETA and hazard exposure. After any tied arrival, the existing
+battery-alert and autorecall helpers may disable the drone, cancel queued
+work with its one-time scrap refund, and enqueue return before due work is
+resolved. A running job that safely completes at the same return frontier
+retains its completion. New return opportunities are suppressed after a
+terminal core shutdown. Existing return costs, gates and job rules remain.
+At an empty-battery cut, a disabled operator cannot complete an owned job;
+the existing reserved repair scrap is refunded once and the job records a
+localized interruption after its elapsed ETA and hazard debit.
+
+B2D3A-F also rejects already disabled operators during internal ordinary job
+preparation, including queued and zero-duration `MOVE_DRONE`, without charging
+future work time, risk or energy. A queued `REBOOT_DRONE` remains eligible for
+the existing recovery outcome. The internal recall selector uses the effective
+integrity maximum, including installed module changes; equality with the
+productive minimum ratio remains eligible, and the cut is strictly below it.
+Descending decontamination levels and notices remain assigned to B2D3B.

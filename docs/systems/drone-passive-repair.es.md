@@ -75,3 +75,21 @@ y acumulativo, con `P(fallo,t) = 1 − (1 − p)^t` y umbral aleatorio persisten
 **Regla de empate aprobada para B2:** la llegada precede al trabajo en un
 empate temporal exacto, seguida de revalidación del trabajo. B1A no
 implementa ninguna de estas dos reglas.
+
+## Coordinación ordinaria interna en B2D3A
+
+El candidato causal ejecuta ahora la reparación pasiva productiva antes de
+las transiciones terminales seleccionadas de salud de bahía y deslastre
+eléctrico. Su instantánea inicial vale durante todo el tramo anterior,
+incluido uno que termina con la bahía indisponible. Una bahía restaurada en
+el extremo solo contribuye a tramos posteriores. El progreso P fraccionario
+persiste tras guardado/carga y durante periodos inelegibles; las oportunidades
+vencidas conservan el orden por tiempo/ID, el débito exacto de chatarra y las
+tiradas de riesgo. No cambian la cadencia ni los costes vigentes.
+
+Esto se aplica únicamente al coordinador ordinario interno. Las vías
+ordinaria histórica y física productiva conservan su orden y limitaciones;
+queda pendiente la auditoría equivalente de condiciones en el extremo de
+navegación física. Las pruebas dirigidas de B2D3A comparan intervalos grandes
+y subdivididos, drones concurrentes, agotamiento de chatarra, RNG y cambios
+de bahía.

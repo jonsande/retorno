@@ -21,8 +21,9 @@ comportamiento actual; **aprobado** vincula el diseño aunque falte código;
 - **Implementado en TEMP-01B1A:** las oportunidades de reparación pasiva de
   drones acoplados físicamente en bahía usan progreso persistente en tiempo
   propio de la nave y la calibración existente de chatarra, degradación y
-  fallo. Los cambios ordinarios dentro del intervalo conservan el límite B2
-  documentado. Propietario:
+  fallo. B2D3A coordina los cambios de condiciones en la vía ordinaria interna;
+  las vías ordinaria histórica y física productiva conservan sus límites
+  documentados. Propietario:
   [reparación pasiva de drones](../systems/drone-passive-repair.es.md).
 - **Implementado en TEMP-01B1B:** los trabajos de emergencia acumulan riesgo
   persistente durante la ejecución efectiva; el tránsito físico corta ante

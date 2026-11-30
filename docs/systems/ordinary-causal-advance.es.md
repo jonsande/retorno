@@ -744,3 +744,52 @@ El umbral de salud cero sigue siendo inclusivo. Si la salud ya está
 exactamente en un umbral estricto y el siguiente cruce real no puede avanzar
 el reloj absoluto, el candidato sigue bloqueando y revierte; ninguna
 tolerancia de reloj adelanta la transición.
+
+### B2D3A: mantenimiento de drones y fronteras de transición
+
+El selector ordinario interno corta la descarga en batería baja, agotamiento
+y reserva de autorretorno. Corta también la dosis exterior en las bandas
+productivas de aviso y desgaste, la descontaminación de drones acoplados en
+sus bandas y los suelos de integridad de drones desplegados. Las oportunidades
+de reparación conservan la cadencia P de un segundo, el orden estable por ID,
+los costes de chatarra y el RNG; no se añaden cortes G por segundo. La recarga
+sigue en el integrador eléctrico productivo en P, incluidos sus cortes de SoC
+y batería llena.
+
+La recarga, descarga, descontaminación y reparación continuas utilizan el
+régimen vigente al comienzo de cada tramo seleccionado. La dosis exterior se
+aplica en el extremo, por lo que la banda recién cruzada rige el tramo
+siguiente. La reparación se acredita antes de la transición terminal de salud
+y del deslastre; una bahía restaurada empieza a acumular tiempo en el tramo
+siguiente. Primero se descuentan ETA y riesgo G de los trabajos activos. El
+apagado de core_os impide después sus efectos discretos y nuevas
+oportunidades de retorno. En caso contrario, la llegada precede a los avisos
+de batería y al autorretorno; estos preceden a los efectos y la revalidación
+de trabajos. Un dron desplegado se deshabilita en la frontera seleccionada de
+batería agotada.
+
+Las pruebas dirigidas cubren deslastre y desgaste de bahía, reparación
+concurrente y RNG, recarga normal y lenta, cortes de batería y dosis, empates
+de retorno y trabajos, guardado/carga, rollback y supervivencia terminal. La
+petición interna completa con semilla 1810 sigue terminando. La vía ordinaria
+histórica y la navegación física productiva no cambian. La edad de alertas y
+sus umbrales ordinarios corresponden a B2D3B; la activación general y las
+migraciones posteriores permanecen en B2E y las siguientes fases TEMP-01.
+
+### B2D3A-F: operadores deshabilitados e integridad efectiva
+
+El planificador ordinario interno rechaza en la preparación los trabajos en
+cola y activos cuyo operador es un dron deshabilitado, antes de ocupar al
+operador o consumir energía, ETA o exposición de emergencia del trabajo. La
+resolución de duración cero y la revalidación en un extremo positivo comparten
+la misma interrupción y la devolución única de chatarra reservada. Se conserva
+el tiempo de trabajo transcurrido antes de la deshabilitación en el extremo.
+`REBOOT_DRONE` conserva la excepción productiva de recuperación: puede comenzar
+al liberarse el operador. La navegación física y el planificador ordinario
+histórico conservan sus rutas.
+
+El corte de integridad para autorretorno utiliza ahora el máximo efectivo del
+dron, igual que la admisión productiva. La igualdad aún supera la compuerta;
+el selector busca el primer valor representable inferior. Un cruce que no
+pueda avanzar el reloj absoluto mantiene el bloqueo transaccional explícito.
+Los niveles descendentes de descontaminación y sus avisos siguen en B2D3B.

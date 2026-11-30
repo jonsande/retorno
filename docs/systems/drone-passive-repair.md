@@ -72,3 +72,19 @@ case; these are diagnostics, not a broad benchmark.
 with `P(failure,t) = 1 − (1 − p)^t` and a persistent random threshold.
 **Approved tie rule for B2:** arrival precedes a job at an exact temporal tie,
 then the job is revalidated. Neither rule is implemented by B1A.
+
+## Internal ordinary coordination in B2D3A
+
+The causal candidate now calls productive passive repair before selected
+terminal bay-health and electrical shedding transitions. Its start snapshot
+therefore remains valid for the full preceding leg, including a leg that ends
+with the bay becoming unavailable. A bay restored at an endpoint contributes
+only to later legs. Fractional P progress persists across save/load and
+ineligible intervals; due opportunities retain time/ID ordering, exact scrap
+debits and risk draws. The established cadence and costs are unchanged.
+
+This applies only to the internal ordinary coordinator. The historical
+ordinary and productive physical paths retain their existing ordering and
+limitations; physical navigation's equivalent endpoint condition audit is
+still pending. Directed B2D3A tests compare large and split intervals,
+concurrent drones, scrap exhaustion, RNG and bay transitions.
