@@ -645,3 +645,52 @@ electrical limit as resolved after any executable regulation has actually
 completed. Energy, pre-shed wear and subsequent job/radio checks keep the
 B2D2B order. The default historical and physical paths remain unchanged;
 wear-derived boundaries still belong to B2D2C.
+
+## B2D2C: selected wear and hull boundaries
+
+The internal selector first bounds the current electrical and operating
+regime by the earlier ordinary cut. Within that interval it reuses the same
+constant-speed legacy coast and ambient-radiation profile as the duration
+stage. `radiation_limits` contributes positive ambient, internal-radiation
+and hull-floor cuts. `first_integrated_wear_at` locates each system's next
+0.85, 0.60, 0.35 or inclusive zero health threshold using the existing
+quality integral and coupled hull/radiation exposure. At an exact strict
+threshold, it searches for the first representable value below it. The
+selector then compares these cuts with jobs, arrival, electricity, survival
+and the requested horizon in local G/P durations.
+
+Energy, exposure and wear are debited under the regime preceding the selected
+frontier. Only selected health transitions may change a system there; an
+unselected transition still rolls back the candidate. Generation and
+distribution are refreshed and zero-duration electrical regulation follows
+health resolution. The resulting conditions govern job interruption and due
+effects, then known radio admission. Arrival still precedes due work. A core
+shutdown settles terminal survival before later work or opportunities; life
+support newly lost at the frontier starts its G-time grace there. Reforecasting
+uses the new state on the next leg. Hull integrity may reach zero without a
+new terminal consequence. The historical ordinary tick and physical
+navigation remain unchanged.
+
+Directed validation covers all health bands, exact equality, generation,
+distribution, service and job changes, radio rechecks, terminal survival,
+hull exhaustion, electrical proximity, G/P conversion and transactional
+rollback. B2D3 still owns coordinated drone maintenance and alert ageing;
+unselected or unsupported transitions remain explicit blocks.
+
+### B2D2C-F: terminal interval debit and strict health cuts
+
+After a positive leg, the internal candidate debits running jobs' G-time ETA
+and cumulative emergency exposure exactly once, before checking whether
+`core_os` shut down at its endpoint. A terminal shutdown suppresses discrete
+job completion and failure effects, queued successors and later opportunities;
+the already elapsed interval remains accounted for. Nonterminal resolution
+still puts arrival before due work, and due work before life-support grace
+expiry at an exact tie.
+
+For a positive strict health threshold, the selector now searches directly
+for the first representable health below the band even when initial health is
+above it. It no longer commits a separate equality-only leg that can strand
+the next crossing below an advanced G or P clock's resolution. The zero-health
+threshold remains inclusive. If health already equals a strict threshold and
+its genuine next crossing cannot advance the absolute clock, the candidate
+still blocks and rolls back; no clock tolerance moves that transition early.

@@ -117,3 +117,13 @@ path: a shed occurs at its selected frontier, after preceding wear. Zero-time
 settlement blocks if executable electrical regulation remains pending rather
 than recording its limit as resolved. These B2D2B-F rules do not change the
 default historical or physical-navigation slice.
+
+## Internal B2D2C wear-driven electrical changes
+
+Power-core and distribution health cuts are now selected from integrated
+pre-frontier wear. After their health states change, the internal candidate
+recomputes generation, enforces distribution consequences and runs productive
+zero-duration regulation before checking jobs and radio. The preceding leg
+retains its old generation, load and energy debit. The next leg forecasts
+from the regulated state; unexpected changes still roll back. No productive
+historical or physical electrical behavior changes.

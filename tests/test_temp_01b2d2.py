@@ -197,21 +197,16 @@ def test_battery_depletion_and_recharge_reforecast_without_duplicate_energy():
     assert charging.ship.power.e_batt_kwh == pytest.approx(1.2)
 
 
-def test_unsupported_wear_transition_rolls_back_current_leg_only():
+def test_selected_wear_transition_commits_after_job_cut():
     state = base_state()
     job(state, "J1", 2)
     core = state.ship.systems["power_core"]
     core.health = 0.88
     core.base_decay_per_s = 0.01
     result = run(state, 10)
-    assert result.blocked_reason == (
-        "OrdinaryCausalBlocked: system operating state changed inside an ordinary leg")
-    assert result.advanced_s == 2 and result.remaining_s == 8
-    assert state.clock.t == 2
-    assert 0.85 < state.ship.systems["power_core"].health < 0.88
-    state.ship.systems["power_core"].base_decay_per_s = 0
-    resumed = run(state, result.remaining_s)
-    assert resumed.blocked_reason is None
+    assert result.blocked_reason is None
+    assert result.advanced_s == 10 and result.remaining_s == 0
+    assert state.ship.systems["power_core"].state == SystemState.LIMITED
     assert state.clock.t == 10
 
 

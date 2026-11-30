@@ -690,3 +690,57 @@ completarse cualquier regulación ejecutable. Se conserva el orden de energía,
 desgaste anterior al deslastre y revalidación posterior de trabajos/radio.
 Las vías predeterminadas histórica y física siguen iguales; las fronteras
 derivadas del desgaste corresponden todavía a B2D2C.
+
+## B2D2C: fronteras seleccionadas de desgaste y casco
+
+El selector interno limita primero el régimen eléctrico y operativo vigente
+por el corte ordinario anterior. Dentro de ese intervalo reutiliza el mismo
+tramo legacy a velocidad constante y el mismo perfil de radiación ambiental
+que la etapa de integración. `radiation_limits` aporta cortes positivos de
+radiación ambiental e interna y del suelo del casco. `first_integrated_wear_at`
+localiza el siguiente umbral de salud de cada sistema: 0,85, 0,60, 0,35 o
+cero inclusivo, mediante la integral de calidad existente y la exposición
+acoplada de casco/radiación. Si el estado empieza exactamente en un umbral
+estricto, busca el primer valor representable inferior. El selector compara
+estos cortes con trabajos, llegada, electricidad, supervivencia y horizonte
+solicitado mediante duraciones locales G/P.
+
+La energía, la exposición y el desgaste se contabilizan con el régimen
+anterior a la frontera seleccionada. Solo las transiciones de salud
+seleccionadas pueden cambiar allí un sistema; una transición no prevista
+sigue revirtiendo el candidato. Se actualizan generación y distribución y la
+regulación eléctrica de duración cero sigue al cambio de salud. Las nuevas
+condiciones gobiernan interrupciones y efectos vencidos de trabajos y,
+después, la admisión de radio conocida. La llegada conserva prioridad sobre
+el trabajo vencido. El apagado de core_os resuelve la supervivencia terminal
+antes de trabajos u oportunidades posteriores; la pérdida de life_support
+en la frontera inicia allí su gracia en tiempo G. El tramo siguiente vuelve
+a prever desde el nuevo estado. El casco puede llegar a cero sin una
+consecuencia terminal nueva. El tick ordinario histórico y la navegación
+física no cambian.
+
+La validación dirigida cubre bandas de salud, igualdad exacta, generación,
+distribución, servicios y trabajos, radio, supervivencia terminal, agotamiento
+del casco, proximidad eléctrica, conversión G/P y rollback transaccional.
+B2D3 conserva la coordinación del mantenimiento de drones y la edad de
+alertas; las transiciones no seleccionadas o no soportadas mantienen un
+bloqueo explícito.
+
+### B2D2C-F: débito del tramo terminal y cortes estrictos de salud
+
+Tras un tramo positivo, el candidato interno descuenta exactamente una vez
+el ETA en tiempo G y acumula la exposición de emergencia de los trabajos
+activos antes de comprobar si `core_os` se apagó en el extremo. El apagado
+terminal impide los efectos discretos de finalización y fallo, sucesores en
+cola y oportunidades posteriores; el intervalo ya transcurrido queda
+contabilizado. Sin terminal, la llegada precede al trabajo vencido, y este
+precede al vencimiento de la gracia de soporte vital en empate exacto.
+
+Para un umbral estricto positivo, el selector busca directamente la primera
+salud representable inferior a la banda, incluso cuando la salud inicial la
+supera. Ya no confirma un tramo intermedio de mera igualdad que pueda dejar
+el siguiente cruce por debajo de la resolución de relojes G o P avanzados.
+El umbral de salud cero sigue siendo inclusivo. Si la salud ya está
+exactamente en un umbral estricto y el siguiente cruce real no puede avanzar
+el reloj absoluto, el candidato sigue bloqueando y revierte; ninguna
+tolerancia de reloj adelanta la transición.

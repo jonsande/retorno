@@ -121,3 +121,14 @@ después del desgaste precedente. La resolución de duración cero bloquea si
 queda una regulación eléctrica ejecutable pendiente, en vez de marcar su
 límite como resuelto. Estas reglas B2D2B-F no modifican el tramo predeterminado
 histórico ni el de navegación física.
+
+## Cambios eléctricos por desgaste interno B2D2C
+
+Los cortes de salud de power_core y distribución se seleccionan ahora con el
+desgaste integrado anterior a la frontera. Tras cambiar sus estados de
+salud, el candidato interno recalcula la generación, aplica las consecuencias
+de distribución y ejecuta la regulación productiva de duración cero antes de
+comprobar trabajos y radio. El tramo anterior conserva su generación, carga
+y débito de energía originales. El tramo siguiente se prevé desde el estado
+regulado; los cambios imprevistos siguen revirtiéndose. No cambia el
+comportamiento eléctrico productivo histórico ni físico.

@@ -1959,7 +1959,8 @@ class Engine:
         self, state: GameState, dt: float, dt_ship: float,
         repair_start: _PassiveRepairContext, events: list[Event], *,
         battery_empty_cut: bool, timed_shed_cut: bool,
-    ) -> tuple[float, float, float, tuple, tuple]:
+        health_cut_ids: frozenset[str],
+    ) -> tuple[float, float, float, tuple, tuple, tuple]:
         """Price one selected causal leg before its terminal power regulation.
 
         The productive electricity integrator still owns energy, charging,
@@ -1969,32 +1970,11 @@ class Engine:
         state.ship.power.p_gen_kw = self._compute_p_gen(state)
         snapshot = capture_power_snapshot(
             state, state.ship.power.p_gen_kw, self._compute_load_kw(state))
-        env_rad = self._compute_env_radiation_rad_per_s(state)
-        start_rad = env_rad
-        if state.ship.in_transit:
-            nodes = state.world.space.nodes
-            origin = nodes.get(state.ship.transit_from)
-            destination = nodes.get(state.ship.transit_to)
-            start_t = state.ship.transit_start_t
-            arrival_t = state.ship.arrival_t
-            if origin and destination and arrival_t > start_t:
-                fraction = self._clamp((state.clock.t - dt - start_t) /
-                                       (arrival_t - start_t))
-                from_rad = max(0.0, float(origin.radiation_rad_per_s))
-                to_rad = max(0.0, float(destination.radiation_rad_per_s))
-                start_rad = max(0.0, from_rad + (to_rad - from_rad) * fraction)
-        beta = (Balance.LOCAL_TRAVEL_SPEED_KM_S / SPEED_OF_LIGHT_KM_S
-                if state.ship.in_transit and state.ship.last_travel_is_local
-                else state.ship.transit_speed_ly_per_year if state.ship.in_transit
-                else 0.0)
-        segment = coast_for(MotionState(0.0, 0.0, beta, 0.0), dt)
-        distance = sample_segment(segment, dt).distance_m
-        if state.ship.in_transit and start_rad != env_rad and distance == 0.0:
-            raise OrdinaryCausalBlocked("varying legacy radiation has no physical interval")
+        profile, segment = self._ordinary_causal_radiation_geometry(
+            state, state.clock.t - dt, dt)
+        env_rad = profile.end_rad_per_s
         exposure = integrate_segment_radiation(
-            RadiationProfile(0.0, distance if distance > 0.0 else 1.0,
-                             start_rad, env_rad),
-            segment, 0.0, dt, state.ship.hull_integrity,
+            profile, segment, 0.0, dt, state.ship.hull_integrity,
             in_transit=state.ship.in_transit,
             hibernating=state.ship.is_hibernating,
             god_active=state.os.god_active)
@@ -2035,12 +2015,16 @@ class Engine:
             for key, system in state.ship.systems.items():
                 system.health = max(0.0, system.health - wear[key])
                 self._apply_health_state(system, state, events, cause="degradation")
-        if tuple((key, system.state, system.forced_offline)
-                 for key, system in state.ship.systems.items()) != after_continuous:
+        after_wear = tuple((key, system.state, system.forced_offline)
+                           for key, system in state.ship.systems.items())
+        if any(before != after and before[0] not in health_cut_ids
+               for before, after in zip(after_continuous, after_wear)):
             raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
-        if timed_shed_cut:
-            # A zero-duration productive regulation resolves the selected
-            # shedding frontier after the old electrical regime's wear.
+        if timed_shed_cut or health_cut_ids:
+            # Health changes and selected shedding are regulated only after
+            # their preceding energy and wear have been accounted for.
+            events.extend(self._enforce_distribution_collapse(state))
+            state.ship.power.p_gen_kw = self._compute_p_gen(state)
             events.extend(self._integrate_power_interval(
                 state, 0.0, causal_regulation=True))
         after_power = tuple((key, system.state, system.forced_offline)
@@ -2051,7 +2035,8 @@ class Engine:
         events.extend(self._update_drone_radiation_level_alerts(state))
         events.extend(self._update_drone_battery_alerts(state))
         return (state.ship.power.p_load_kw, state.ship.power.p_gen_kw,
-                state.ship.power.power_quality, before_power, after_power)
+                state.ship.power.power_quality, before_power, after_wear,
+                after_power)
 
     def _finish_ordinary_outer_call(
         self, state: GameState, dt: float, p_load: float, p_gen: float,
@@ -5475,6 +5460,38 @@ class Engine:
                         state.jobs.jobs[key])) is not None]
         return min(etas + failures) if etas or failures else None
 
+    def _ordinary_causal_radiation_geometry(
+        self, state: GameState, start_t: float, duration: float,
+    ) -> tuple[RadiationProfile, MotionSegment]:
+        """Use the same local coast and ambient endpoints for forecast and debit."""
+        if state.ship.in_transit and state.ship.arrival_t > state.ship.transit_start_t:
+            nodes = state.world.space.nodes
+            origin = nodes.get(state.ship.transit_from)
+            destination = nodes.get(state.ship.transit_to)
+            if origin is not None and destination is not None:
+                first = max(0.0, float(origin.radiation_rad_per_s))
+                last = max(0.0, float(destination.radiation_rad_per_s))
+                def at(clock: float) -> float:
+                    fraction = self._clamp((clock - state.ship.transit_start_t) /
+                                           (state.ship.arrival_t - state.ship.transit_start_t))
+                    return max(0.0, first + (last - first) * fraction)
+                start_rad, end_rad = at(start_t), at(start_t + duration)
+            else:
+                start_rad = end_rad = self._compute_env_radiation_rad_per_s(state)
+        else:
+            start_rad = end_rad = self._compute_env_radiation_rad_per_s(state)
+        beta = (Balance.LOCAL_TRAVEL_SPEED_KM_S / SPEED_OF_LIGHT_KM_S
+                if state.ship.in_transit and state.ship.last_travel_is_local
+                else state.ship.transit_speed_ly_per_year if state.ship.in_transit
+                else 0.0)
+        segment = coast_for(MotionState(0.0, 0.0, beta, 0.0), duration)
+        distance = sample_segment(segment, duration).distance_m
+        if state.ship.in_transit and start_rad != end_rad and distance == 0.0:
+            raise OrdinaryCausalBlocked("varying legacy radiation has no physical interval")
+        profile = RadiationProfile(0.0, distance if distance > 0.0 else 1.0,
+                                   start_rad, end_rad)
+        return profile, segment
+
     def _select_ordinary_boundary(
         self, state: GameState, horizon_s: float, interval: _JobInterval, *,
         resolved_electrical: frozenset = frozenset(),
@@ -5551,6 +5568,57 @@ class Engine:
             limits.append(TemporalLimit("job_completion", "galactic",
                                         max(0.0, job.eta_s), job_id=key,
                                         validity="running_if_uninterrupted"))
+        preliminary = select_duration_boundary(
+            state.clock.t, state.clock.ship_elapsed_s, horizon_s, tuple(limits),
+            proper_per_galactic_s=proper_rate,
+            seen_zero_selections=seen_zero_selections)
+        if preliminary.advance_galactic_s == 0.0:
+            return preliminary
+        duration = preliminary.advance_galactic_s
+        profile, segment = self._ordinary_causal_radiation_geometry(
+            state, state.clock.t, duration)
+        radiological = radiation_limits(
+            profile, segment, 0.0, state.ship.hull_integrity,
+            in_transit=state.ship.in_transit,
+            hibernating=state.ship.is_hibernating, god_active=state.os.god_active)
+        # Zero classification checks describe the current snapshot. Alerts are
+        # already sampled here; only positive changes require a duration cut.
+        limits.extend(limit for limit in radiological
+                      if limit.time_s is None or limit.time_s > 0.0)
+        sustained = (snapshot.brownout and snapshot.brownout_sustained_s
+                     >= Balance.BROWNOUT_SUSTAINED_AFTER_S)
+        for key, system in state.ship.systems.items():
+            if (state.os.god_active or (system.state_locked and key != "engines")
+                    or (system.forced_offline and key != "comms")
+                    or system.base_decay_per_s <= 0):
+                continue
+            thresholds = (Balance.SYSTEM_HEALTH_OFFLINE,
+                          Balance.SYSTEM_HEALTH_CRITICAL,
+                          Balance.SYSTEM_HEALTH_DAMAGED,
+                          Balance.SYSTEM_HEALTH_LIMITED)
+            threshold = max((value for value in thresholds
+                             if value <= system.health), default=None)
+            if threshold is None:
+                continue
+            # Positive bands change state only below equality. Search their
+            # first representable lower health directly, including when the
+            # initial health is above the band, so an equality-only cut cannot
+            # strand the next positive interval below absolute clock resolution.
+            target = (math.nextafter(threshold, -math.inf)
+                      if threshold > 0 else threshold)
+            cut = first_integrated_wear_at(
+                system, profile, segment, 0.0, duration,
+                state.ship.hull_integrity, target,
+                in_transit=state.ship.in_transit, op_mode=state.ship.op_mode,
+                hibernating=state.ship.is_hibernating,
+                quality_proper_s_at=lambda exposure: integrate_quality(
+                    snapshot, exposure.proper_s).quality_proper_s,
+                brownout_sustained=sustained,
+                in_transit_exposure=state.ship.in_transit)
+            if cut is not None and cut > 0.0:
+                limits.append(TemporalLimit(
+                    "system_health_threshold", "galactic", cut, system_id=key,
+                    validity="integrated_wear_on_current_electrical_regime"))
         return select_duration_boundary(
             state.clock.t, state.clock.ship_elapsed_s, horizon_s, tuple(limits),
             proper_per_galactic_s=proper_rate,
@@ -5837,33 +5905,44 @@ class Engine:
             for op in state.world.radio_opportunities.values())
         radio_reason_before = radio_block_reason(state) if radio_monitored else None
         hull_before = state.ship.hull_integrity
+        life_support_was_offline = (
+            state.ship.systems["life_support"].state == SystemState.OFFLINE)
         drone_status_before = {key: drone.status for key, drone in state.ship.drones.items()}
         systems_before = tuple((key, system.state, system.forced_offline)
                                for key, system in state.ship.systems.items())
         _, _, dt_ship = self._advance_ordinary_clocks(state, dt)
         if state.clock.t != selection.at_galactic_s or state.clock.ship_elapsed_s != selection.accumulated_proper_s:
             raise OrdinaryCausalBlocked("ordinary clocks disagree with the selected cut")
-        p_load, p_gen, quality, before_power, after_power = (
+        health_cut_ids = frozenset(cause.limit.system_id for cause in selection.causes
+                                   if cause.limit.kind == "system_health_threshold"
+                                   and cause.limit.system_id is not None)
+        hull_cut = any(cause.limit.kind == "hull_integrity_zero"
+                       for cause in selection.causes)
+        p_load, p_gen, quality, before_power, after_wear, after_power = (
             self._integrate_ordinary_causal_duration_stage(
                 state, dt, dt_ship, repair_start, events,
                 battery_empty_cut=any(cause.limit.kind == "battery_empty"
                                       for cause in selection.causes),
                 timed_shed_cut=any(cause.limit.kind == "low_quality_shed_timer"
-                                   for cause in selection.causes)))
+                                   for cause in selection.causes),
+                health_cut_ids=health_cut_ids))
         systems_after = tuple((key, system.state, system.forced_offline)
                               for key, system in state.ship.systems.items())
         timed_shed_cut = any(cause.limit.kind == "low_quality_shed_timer"
                               for cause in selection.causes)
-        power_changes = [(before, after) for before, after in zip(before_power, after_power)
+        power_changes = [(before, after) for before, after in zip(after_wear, after_power)
                          if before != after]
+        expected_regulation = (timed_shed_cut or bool(health_cut_ids))
         if (systems_before != before_power or systems_after != after_power
                 or len(before_power) != len(after_power)
                 or (power_changes and not (
-                    timed_shed_cut and len(power_changes) == 1
-                    and power_changes[0][0][0] == power_changes[0][1][0]
-                    and power_changes[0][1][1] == SystemState.OFFLINE
-                    and power_changes[0][1][2]
-                    and state.ship.systems[power_changes[0][1][0]].auto_offline_reason == "load_shed"))):
+                    expected_regulation
+                    and (bool(health_cut_ids) or len(power_changes) == 1)
+                    and all(before[0] == after[0]
+                            and after[1] == SystemState.OFFLINE and after[2]
+                            and state.ship.systems[after[0]].auto_offline_reason
+                            in {"load_shed", "energy_distribution_offline"}
+                            for before, after in power_changes)))):
             raise OrdinaryCausalBlocked("system operating state changed inside an ordinary leg")
         electrical_cut = any(cause.limit.kind in {
             "low_quality_shed_timer", "quality_025", "quality_040", "quality_055",
@@ -5871,21 +5950,29 @@ class Engine:
             "brownout_sustained", "drone_charge_soc_floor", "drone_battery_full",
         } for cause in selection.causes)
         if (radio_monitored and radio_block_reason(state) != radio_reason_before
-                and not electrical_cut):
+                and not (electrical_cut or health_cut_ids)):
             raise OrdinaryCausalBlocked("radio receiver regime changed inside an ordinary leg")
-        if hull_before > 0.0 and state.ship.hull_integrity == 0.0:
+        if hull_before > 0.0 and state.ship.hull_integrity == 0.0 and not hull_cut:
             raise OrdinaryCausalBlocked("hull floor needs an ordinary causal cut")
         if any(state.ship.drones[key].status != status
                for key, status in drone_status_before.items()):
             raise OrdinaryCausalBlocked("drone state changed inside an ordinary leg")
         # Debit only the life-support regime that occupied this leg. Work at
         # the endpoint may restore it before the terminal consequence settles.
-        life_support = state.ship.systems["life_support"]
-        if life_support.state == SystemState.OFFLINE:
+        if life_support_was_offline:
             state.ship.life_support_offline_s += dt
         else:
             state.ship.life_support_offline_s = 0.0
         events.extend(self._update_alerts(state, p_load, p_gen, quality))
+        # ETA and emergency exposure belong to the completed interval even if
+        # core shutdown prevents every discrete job outcome at its endpoint.
+        self._advance_job_timers(state, interval, dt)
+        if state.ship.systems["core_os"].state == SystemState.OFFLINE:
+            settle_survival(0.0)
+            for event in events:
+                if not any(existing.event_id == event.event_id for existing in state.events.recent):
+                    self._record_event(state.events, event)
+            return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
         if (state.ship.in_transit and state.clock.t >= state.ship.arrival_t
                 and not any(cause.limit.kind == "local_arrival" for cause in selection.causes)):
             raise OrdinaryCausalBlocked("local duration did not reach the arrival cut")
@@ -5895,7 +5982,6 @@ class Engine:
                 raise OrdinaryCausalBlocked("selected ordinary arrival did not resolve")
             if not coordinated:
                 events.extend(ensure_exploration_recovery(state, "arrival"))
-        self._advance_job_timers(state, interval, dt)
         finished, _ = self._resolve_job_interval(state, interval)
         events.extend(finished)
         # Activate newly unblocked queues and close zero-ETA successors at the

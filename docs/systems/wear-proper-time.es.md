@@ -101,3 +101,24 @@ suelo del casco sin frontera de desgaste seleccionada todavía descarta y
 revierte el candidato. B2D2C debe localizar esas primeras transiciones
 derivadas del desgaste, también cuando cambian generación, radio o
 elegibilidad de trabajos.
+
+## Cortes de desgaste ordinario interno B2D2C
+
+El coordinador interno selecciona ahora el primer cruce por desgaste
+integrado de la siguiente banda de salud de cada sistema dentro del régimen
+eléctrico vigente. Utiliza el mismo `integrated_system_wear` y la misma
+exposición radiológica para prever y contabilizar; en reposo pasa a
+`first_integrated_wear_at` las condiciones reales del casco sin tránsito.
+Las bandas estrictas requieren un valor inferior al umbral; cero es
+inclusivo. Los cambios seleccionados se aplican después del desgaste
+anterior y luego se reconstruyen las condiciones eléctricas y de trabajo.
+También se seleccionan el suelo acoplado del casco y los cortes radiológicos
+existentes. Un cambio de estado no seleccionado sigue descartando el
+candidato. B2D3 conserva la coordinación del mantenimiento de drones y la
+edad de alertas.
+
+B2D2C-F elimina el tramo redundante de mera igualdad en las bandas estrictas
+positivas: la búsqueda por desgaste integrado apunta a la primera salud
+representable inferior desde cualquier lado de la igualdad. El cero
+inclusivo no cambia. Un cruce positivo realmente no representable con un
+reloj absoluto avanzado mantiene un bloqueo transaccional explícito.

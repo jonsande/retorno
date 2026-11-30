@@ -72,3 +72,9 @@ válido para reparar.
 Cobertura dirigida: [pruebas B1B](../../tests/test_temp_01b1b.py),
 [planificador causal](../../tests/test_causal_job_scheduler.py) y scripts
 existentes de identificadores de trabajos y god mode.
+
+El coordinador ordinario interno B2D2C-F descuenta ETA y acumula riesgo del
+tramo positivo completado antes de resolver el apagado terminal de `core_os`.
+Si el apagado coincide con una finalización o fallo previsto de un trabajo,
+se conserva la exposición transcurrida y se omite el efecto discreto del
+trabajo. No cambia el planificador productivo histórico.

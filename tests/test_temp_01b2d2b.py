@@ -353,16 +353,15 @@ def test_shed_rechecks_pending_radio_regime(monkeypatch):
     assert (10, "receiver_offline") in observed
 
 
-def test_unselected_health_transition_still_rolls_back():
+def test_health_transition_precedes_timed_shed_and_keeps_old_wear():
     state = shedding_state()
     state.ship.systems["power_core"].health = 0.88
     state.ship.systems["power_core"].base_decay_per_s = 0.01
     result = advance(state, 10)
-    assert result.advanced_s == 0
-    assert result.blocked_reason == (
-        "OrdinaryCausalBlocked: system operating state changed inside an ordinary leg")
-    assert state.ship.systems["power_core"].health == 0.88
-    assert state.ship.systems["comms"].state == SystemState.NOMINAL
+    assert result.advanced_s == 10
+    assert result.blocked_reason is None
+    assert state.ship.systems["power_core"].health < 0.85
+    assert state.ship.systems["comms"].forced_offline
 
 
 def test_terminal_survival_still_resolves_at_exact_horizon():

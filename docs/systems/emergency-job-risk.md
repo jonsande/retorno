@@ -66,3 +66,9 @@ conservative whole-interval check can omit earlier valid repair time.
 Focused regression coverage: [B1B tests](../../tests/test_temp_01b1b.py),
 [causal scheduler tests](../../tests/test_causal_job_scheduler.py), and the
 existing job-ID and god-mode smoke scripts.
+
+The internal ordinary B2D2C-F coordinator debits ETA and cumulative hazard
+for a completed positive leg before terminal `core_os` shutdown is resolved.
+If shutdown and a predicted job completion or failure share the endpoint,
+the elapsed exposure is kept while the discrete job outcome is suppressed.
+This does not change the historical productive scheduler.

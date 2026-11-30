@@ -99,3 +99,22 @@ A system health-band transition or hull floor without a selected wear
 boundary still rejects the candidate and rolls it back. B2D2C must locate
 those first wear-derived transitions, including those that change
 generation, radio or job eligibility.
+
+## Internal ordinary B2D2C wear cuts
+
+The internal coordinator now selects the first integrated wear crossing of
+each system's next health band within the current electrical regime. It uses
+the same `integrated_system_wear` and radiation exposure for forecasting and
+debit; the ordinary rest path passes its actual non-transit hull conditions
+to `first_integrated_wear_at`. Strict bands require a value below the
+threshold, whereas zero is inclusive. Selected endpoint changes are applied
+after preceding wear, then electrical and work conditions are rebuilt. The
+coupled hull floor and existing radiological cuts are selected as well. An
+unselected state change still rejects its disposable candidate. B2D3 remains
+responsible for drone maintenance and alert ageing coordination.
+
+B2D2C-F removes a redundant equality-only leg for positive strict health
+bands: the integrated-wear search targets the first representable lower
+health from either side of equality. Inclusive zero is unchanged. A truly
+unrepresentable positive crossing at an advanced absolute clock remains an
+explicit transactional block.

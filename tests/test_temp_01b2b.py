@@ -87,8 +87,14 @@ def test_arrival_revalidates_simultaneous_work_before_its_effect(monkeypatch):
         return None
 
     monkeypatch.setattr(engine, "_check_job_interruption", interruption)
-    leg = engine._advance_ordinary_causal_candidate(state, 2.0)
-    assert timeline(leg.events) == [
+    remaining = 2.0
+    events = []
+    while remaining > 0:
+        leg = engine._advance_ordinary_causal_candidate(state, remaining)
+        assert leg.selection.advance_galactic_s > 0
+        remaining -= leg.selection.advance_galactic_s
+        events.extend(leg.events)
+    assert timeline(events) == [
         (EventType.ARRIVED, 2, None),
         (EventType.JOB_FAILED, 2, "J1"),
     ]
@@ -274,8 +280,10 @@ def test_rounded_absolute_arrival_does_not_override_shorter_local_duration():
     u = math.ulp(source.clock.t)
     local_arrival(source, 2 * u)
     candidate = deepcopy(source)
-    with pytest.raises(OrdinaryCausalBlocked, match="local duration"):
-        Engine()._advance_ordinary_causal_candidate(candidate, 1.5 * u)
+    leg = Engine()._advance_ordinary_causal_candidate(candidate, 1.5 * u)
+    assert leg.selection.advance_galactic_s < 2 * u
+    assert not any(event.type == EventType.ARRIVED for event in leg.events)
+    assert candidate.ship.in_transit
     assert source.ship.in_transit
     assert source.clock.t == 1e9
 
@@ -321,12 +329,14 @@ def test_known_uncoordinated_narrative_cut_blocks_candidate():
         Engine()._advance_ordinary_causal_candidate(state, 2.0)
 
 
-def test_unforecast_wear_transition_blocks_disposable_candidate():
+def test_wear_transition_is_selected_on_disposable_candidate():
     source = base_state()
     source.ship.systems["sensors"].health = .9
     source.ship.systems["sensors"].base_decay_per_s = .2
     candidate = deepcopy(source)
-    with pytest.raises(OrdinaryCausalBlocked, match="system operating state"):
-        Engine()._advance_ordinary_causal_candidate(candidate, 2.0)
+    leg = Engine()._advance_ordinary_causal_candidate(candidate, 2.0)
+    assert 0 < leg.selection.advance_galactic_s < 2
+    assert any(cause.limit.kind == "system_health_threshold"
+               for cause in leg.selection.causes)
     assert source.clock.t == 0.0
     assert source.ship.systems["sensors"].health == .9
