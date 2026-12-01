@@ -96,21 +96,18 @@ contratos causales, económicos, transaccionales y de conocimiento.
   final de una hibernación terminal o técnicamente bloqueada, publica una vez
   los eventos del paso inicial y conserva la duración local confirmada. Las
   fases ordinarias históricas quedan como referencia.
-- **TEMP-01B2V-A (prioritario antes de PLAYTEST-002):** sigue sin resolverse el
-  bloqueo reproducible de umbral estricto de salud con reloj avanzado. El
-  [diagnóstico de relojes subresolución](../systems/ordinary-causal-advance.es.md)
-  registra la causa numérica y las alternativas arquitectónicas; quedan
-  pendientes una solución con persistencia íntegra de la versión vigente y
-  su validación.
-  **TEMP-01B3** conserva los dominios G/P
-  explícitos de trabajos y su conversión en el planificador común;
+- **TEMP-01B2V-A1 (aprobado e implementado):** el bloqueo de referencia con
+  reloj avanzado y umbral estricto de salud se resuelve mediante una transición
+  instantánea acotada. Solo se admite el primer corte de desgaste integrado
+  positivo en igualdad exacta con una banda positiva, con un adelanto máximo
+  de `1e-9 s` G y cuantización de un ULP de salud. La duración positiva
+  completa se contabiliza una vez; los cortes no admitidos siguen bloqueando
+  atómicamente. Se ejercitaron guardado/carga y el traspaso ordinario/físico
+  dirigido. El [contrato causal ordinario](../systems/ordinary-causal-advance.es.md)
+  recoge la regla y sus límites pendientes. No se han aprobado relojes
+  compensados persistentes ni una política general de tiempo efectivo.
+  **TEMP-01B3** conserva los dominios G/P explícitos de trabajos;
   **TEMP-01C/D/E/F** conservan sus migraciones temporales aprobadas.
-- **TEMP-01B2V-A0 (decisión pendiente):** una transición instantánea acotada
-  de salud estricta es ahora el primer experimento preferido para el bloqueo
-  de referencia. Se han especificado las condiciones de desgaste positivo,
-  orden, presupuesto de error y guardado/reanudación; no se ha implementado
-  ni autorizado esta aproximación, una política general de tiempo efectivo
-  ni relojes compensados.
 - **TEMP-01B2V-B (comprobaciones de runtime pendientes):** distinguir la pausa
   automática por soporte vital offline del terminal de supervivencia confirmado
   al decidir la recuperación posterior a hibernación; auditar la deuda

@@ -178,11 +178,11 @@ def test_cli_and_textual_present_each_confirmed_job_once(capsys):
     assert sum(event.type == EventType.JOB_COMPLETED for event in state.events.recent) == 1
 
 
-def test_advanced_clock_strict_health_block_is_public_and_atomic():
+def test_advanced_clock_unsupported_strict_health_cut_is_public_and_atomic():
     state = base_state()
-    state.clock.t = state.clock.ship_elapsed_s = 1e9
-    state.world.lore_placements.next_non_forced_eval_t = 1e9 + 100
-    set_health(state, "sensors", .85, .01)
+    state.clock.t = state.clock.ship_elapsed_s = 1e16
+    state.world.lore_placements.next_non_forced_eval_t = 1e16 + 100
+    set_health(state, "sensors", .85, 1e-8)
     with pytest.raises(NavigationAdvanceBlocked) as caught:
         GameLoop(Engine(), state).advance_interval(2)
     assert caught.value.elapsed_s == 0
@@ -190,7 +190,7 @@ def test_advanced_clock_strict_health_block_is_public_and_atomic():
     assert not caught.value.terminal
     assert "TemporalResolutionError" in caught.value.diagnostic
     assert "TemporalResolutionError" not in str(caught.value)
-    assert state.clock.t == 1e9
+    assert state.clock.t == 1e16
     assert state.ship.systems["sensors"].health == .85
 
 
@@ -270,9 +270,9 @@ def test_hibernate_end_recovery_only_on_viable_wake(monkeypatch, outcome):
         monkeypatch.setattr(Engine, "_apply_critical_system_consequences", terminal_at_one)
         job(state, "J1", 1)
     elif outcome == "technical":
-        state.clock.t = state.clock.ship_elapsed_s = 1e9
-        state.world.lore_placements.next_non_forced_eval_t = 1e9 + 100
-        set_health(state, "sensors", .85, .01)
+        state.clock.t = state.clock.ship_elapsed_s = 1e16
+        state.world.lore_placements.next_non_forced_eval_t = 1e16 + 100
+        set_health(state, "sensors", .85, 1e-8)
     elif outcome == "interrupted":
         job(state, "J1", 1)
         monkeypatch.setattr(
@@ -294,7 +294,7 @@ def test_hibernate_end_recovery_only_on_viable_wake(monkeypatch, outcome):
         assert result.wake_reason == "terminal:survival"
     elif outcome == "technical":
         assert result.wake_reason.startswith("causal_boundary:")
-        assert state.clock.t == 1e9
+        assert state.clock.t == 1e16
     elif outcome == "interrupted":
         assert result.wake_reason == "emergency:test"
     else:

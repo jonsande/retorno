@@ -170,18 +170,20 @@ def test_advanced_clocks_select_strict_health_change_directly(threshold, expecte
                for event in result.events)
 
 
-def test_exact_strict_health_at_advanced_clock_blocks_unrepresentable_cut():
+def test_exact_strict_health_at_advanced_clock_settles_instantly():
     state = base_state()
     state.clock.t = 1e9
     state.clock.ship_elapsed_s = 1e9
     state.world.lore_placements.next_non_forced_eval_t = 1e9 + 100
     set_health(state, "sensors", 0.85, 0.01)
     result = advance(state, 2)
-    assert result.advanced_s == 0
-    assert result.blocked_reason == (
-        "TemporalResolutionError: positive ordinary cut is below galactic clock resolution")
-    assert state.ship.systems["sensors"].health == 0.85
-    assert state.clock.ship_elapsed_s == 1e9
+    assert result.blocked_reason is None
+    assert result.advanced_s == 2
+    assert state.ship.systems["sensors"].state == SystemState.LIMITED
+    assert state.ship.systems["sensors"].health < 0.85
+    assert state.clock.t == state.clock.ship_elapsed_s == 1e9 + 2
+    assert sum(event.type == EventType.SYSTEM_STATE_CHANGED
+               and event.source.id == "sensors" for event in result.events) == 1
 
 
 def test_wear_interrupts_boot_before_its_later_completion():

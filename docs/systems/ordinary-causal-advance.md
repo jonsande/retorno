@@ -1,7 +1,8 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2E productive activation implemented; B2V validation pending**.
+Status: **B2E productive activation and B2V-A1 bounded health rule implemented;
+remaining B2V validation pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -9,7 +10,45 @@ before the shared G/P job scheduler can be introduced. The separately
 The B1C–B2D sections below retain their milestone-time wording as historical
 evidence; the B2E contract immediately below describes the productive path.
 
-## B2V-A0 decision: bounded instant health transition (evaluation only)
+## B2V-A1 approved and implemented: bounded instant strict-health transition
+
+For ordinary advancement only, an integrated-wear forecast may project a
+positive strict-health cut to the current instant when health is exactly at
+`0.85`, `0.60` or `0.35`, the outer request is representable, that health cut
+is the earliest positive limit, G or P cannot represent its duration, and its
+lead is at most `1e-9 s` G. The wear search must first establish the positive
+crossing inside the request. Equal earliest health cuts settle one at a time
+with a fresh forecast after each effective transition;
+distinct nearby cuts are not grouped. An earlier job, arrival, electrical,
+risk or survival cut retains priority. Zero wear, god mode, locked systems,
+inclusive zero health, deferred forecasts and material health jumps receive
+no exception.
+
+The selected limit becomes a zero-time cause in the existing bounded instant
+settlement loop. It moves health by one `nextafter` step below the strict
+threshold, calls the existing health classifier and consequences, and then
+rebuilds jobs, electrical regulation and all forecasts. No time, energy,
+wear integral, job ETA, risk, maintenance or alert age is debited for this
+instant. The following positive leg integrates its full selected duration
+once under the new regime. Health, state and events commit together through
+the existing disposable-candidate transaction; a rejected candidate rolls
+back. The existing no-progress limits still apply.
+
+The approved game approximation advances the regime change by no more than
+`1e-9 s` G per admitted crossing and adds at most one health ULP. It does not
+remove any elapsed G/P/B time or require a compensating debit. Repeated
+repair/degradation cycles can accumulate these bounded onset and quantization
+errors; no persistent error budget is introduced. Cases outside the gate
+retain the ordinary numeric block and rollback. Clock and save formats,
+physical navigation and the general temporal-resolution policy are unchanged.
+Another subresolution frontier reached after a projected health change may
+still block the whole disposable candidate; it is never silently merged with
+that health event.
+
+## B2V-A0 decision: bounded instant health transition (historical evaluation)
+
+This section records the evaluation before A1 authorization; the A1 section
+above is the current implemented contract.
 
 Retorno may treat a physically justified, gameplay-negligible wear crossing as
 an instantaneous rule. In the reference state, health starts exactly at the
@@ -50,7 +89,8 @@ call the existing health-state consequences, and restart the instant forecast
 inside the disposable transaction. It must prove that this selected health
 cut is the earliest relevant positive limit; blindly inserting a zero health
 limit would preempt earlier work. A repeated marker without an effective
-state change remains a block. This is a proposal, not current behavior.
+state change remains a block. At A0 this remained a proposal; A1 above is the
+current behavior.
 
 The reference transition is advanced by at most `5.55e-15 s`, about `4.65e-8`
 of one absolute G/P ULP. G/P/B duration is not lost; possible energy, wear,
@@ -80,8 +120,8 @@ include no-wear and pre-horizon negatives, multiple close cuts, terminal
 non-admission, save/reload, long-versus-split requests, and a measured error
 budget. The design intentionally relaxes exact onset time and up to one
 health ULP only below declared gameplay caps; it does not relax conserved
-elapsed time or repeat resource debits for positive intervals. No implementation is
-authorized in B2V-A0.
+elapsed time or repeat resource debits for positive intervals. A0 did not
+authorize implementation; A1 above did.
 
 The estimated implementation surface for this option is the ordinary health
 cut selector, the bounded instant settlement loop, the existing health-state
@@ -96,17 +136,18 @@ radio windows or terminal survival; those may depend on the exact order or
 an inclusive endpoint and require their own proof. This scope estimate is a
 design hypothesis, not an implementation authorization.
 
-## B2V-A subresolution clock decision (diagnosis; implementation pending)
+## B2V-A subresolution clock decision (historical diagnosis)
 
 At G=P=`1e9 s`, sensors at health `0.85` with positive wear reach the first
 strictly lower representable health after `5.5477864512550296e-15 s` of
 local time. The absolute binary64 G/P ULP is `1.1920928955078125e-7 s`.
 `first_integrated_wear_at()` correctly returns the local crossing; adding it
-to either absolute clock leaves that clock unchanged. The ordinary selector
-therefore raises `TemporalResolutionError` before integration. This is a
+to either absolute clock leaves that clock unchanged. Before B2V-A1, the
+ordinary selector therefore raised `TemporalResolutionError` before
+integration. This is a
 representation conflict, not a missing wear forecast or failed rollback.
-The existing [productive regression](../../tests/test_temp_01b2e.py) asserts
-the public technical stop and atomic zero-progress outcome.
+The [productive regression](../../tests/test_temp_01b2e.py) now checks an
+unsupported crossing beyond the approved lead cap for technical rollback.
 
 Three approaches have different consequences:
 

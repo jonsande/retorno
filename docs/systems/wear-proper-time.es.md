@@ -121,21 +121,24 @@ B2D2C-F elimina el tramo redundante de mera igualdad en las bandas estrictas
 positivas: la búsqueda por desgaste integrado apunta a la primera salud
 representable inferior desde cualquier lado de la igualdad. El cero
 inclusivo no cambia. Un cruce positivo realmente no representable con un
-reloj absoluto avanzado mantiene un bloqueo transaccional explícito.
+reloj absoluto avanzado mantenía un bloqueo transaccional explícito antes de
+B2V-A1; los cruces fuera de su admisión aprobada siguen bloqueados.
 
-## Aproximación jugable propuesta B2V-A0 (sin implementar)
+## Regla instantánea acotada de salud estricta B2V-A1 aprobada
 
 Para un corte seleccionado de banda estricta positiva inferior a la
-resolución absoluta G/P, la [decisión causal ordinaria](ordinary-causal-advance.es.md)
-evalúa una degradación instantánea acotada. Si la salud comienza exactamente
-en un umbral estricto, se podría aplicar la primera salud inferior con
-`nextafter` mediante el clasificador vigente con tiempo transcurrido cero,
+resolución absoluta G/P, el [contrato causal ordinario](ordinary-causal-advance.es.md)
+implementa una degradación instantánea acotada. Si la salud comienza
+exactamente en un umbral estricto positivo, se aplica la primera salud inferior
+con `nextafter` mediante el clasificador vigente con tiempo transcurrido cero,
 solo tras demostrar desgaste integrado positivo dentro de una petición
-exterior representable. La transición de tiempo cero no debita desgaste de
+exterior representable, que el corte es el primero y que el adelanto no supera
+`1e-9 s` G. La transición de tiempo cero no debita desgaste de
 duración positiva, energía, tiempo de trabajo, riesgo ni mantenimiento; el
 tramo positivo siguiente integra una vez toda la duración solicitada bajo el
 nuevo régimen. La aproximación adelanta el cambio de régimen y puede añadir
 un ULP de salud mediante `nextafter`, pero no omite tiempo de reloj ni repite
 un débito de duración positiva. El corte inclusivo de salud cero y los saltos
-de salud materialmente grandes quedan fuera de la propuesta. El bloqueo
-transaccional vigente sigue siendo la conducta actual.
+de salud materialmente grandes quedan fuera de la regla. Los cortes no
+admitidos conservan el bloqueo transaccional. No cambian el formato de reloj
+ni el guardado.

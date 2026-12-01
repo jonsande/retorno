@@ -135,6 +135,9 @@ from retorno.config.balance import Balance
 from retorno.worldgen.generator import ensure_sector_generated, universe_rules_transaction
 
 
+_INSTANT_STRICT_HEALTH_MAX_LEAD_G_S = 1e-9
+
+
 @dataclass(slots=True)
 class _JobActivationContext:
     running_owners: set[str] = field(default_factory=set)
@@ -5800,6 +5803,34 @@ class Engine:
                 limits.append(TemporalLimit(
                     "system_health_threshold", "galactic", cut, system_id=key,
                     validity="integrated_wear_on_current_electrical_regime"))
+        # A strict band at exact equality can require positive wear smaller
+        # than either absolute clock can represent. Only the earliest actual
+        # cut may be projected to an instant; distinct nearby cuts retain
+        # their local order and all other resolution checks remain in force.
+        positive = tuple((limit, limit.time_s if limit.domain == "galactic"
+                          else limit.time_s / proper_rate)
+                         for limit in limits if limit.time_s is not None
+                         and limit.time_s <= horizon_s * (proper_rate if limit.domain == "proper" else 1.0))
+        first = min((duration for _, duration in positive), default=horizon_s)
+        first_limits = tuple(limit for limit, duration in positive if duration == first)
+        strict_bands = (Balance.SYSTEM_HEALTH_CRITICAL, Balance.SYSTEM_HEALTH_DAMAGED,
+                        Balance.SYSTEM_HEALTH_LIMITED)
+        if (0.0 < first <= _INSTANT_STRICT_HEALTH_MAX_LEAD_G_S
+                and first_limits
+                and not any(limit.time_s is None for limit in limits)
+                and (state.clock.t + first == state.clock.t
+                     or state.clock.ship_elapsed_s + first * proper_rate
+                     == state.clock.ship_elapsed_s)
+                and all(limit.kind == "system_health_threshold"
+                        and limit.system_id in state.ship.systems
+                        and state.ship.systems[limit.system_id].health in strict_bands
+                        for limit in first_limits)):
+            # Settle one tied health cause, then reforecast the others under
+            # any electrical or operational change it caused.
+            selected = {first_limits[0]}
+            limits = [replace(limit, time_s=0.0,
+                              validity="bounded_instant_strict_health")
+                      if limit in selected else limit for limit in limits]
         return select_duration_boundary(
             state.clock.t, state.clock.ship_elapsed_s, horizon_s, tuple(limits),
             proper_per_galactic_s=proper_rate,
@@ -5961,6 +5992,18 @@ class Engine:
                 coordinate_opportunities=coordinate_opportunities)
             if selection.advance_galactic_s > 0.0 or not selection.requires_reevaluation:
                 return interval, selection, events
+            instant_health = tuple(cause.limit for cause in selection.causes
+                                   if cause.limit.validity == "bounded_instant_strict_health")
+            if instant_health:
+                for limit in instant_health:
+                    system = state.ship.systems[limit.system_id]
+                    old_state = system.state
+                    system.health = math.nextafter(system.health, -math.inf)
+                    self._apply_health_state(system, state, events, cause="degradation")
+                    if system.state == old_state:
+                        raise OrdinaryCausalBlocked(
+                            "instant health cut did not change operating state")
+                continue  # Rebuild work, electrical and causal forecasts.
             if any(cause.limit.kind.startswith("drone_return_reserve:")
                    for cause in selection.causes):
                 before = tuple((key, drone.status, drone.autorecall_block_reason)

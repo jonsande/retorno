@@ -91,19 +91,17 @@ transactional and knowledge contracts remain in force.
   implemented. B2E-F closes hibernation-end recovery after terminal/technical
   stops, publishes opening-tick events once and preserves confirmed local
   duration. The historical ordinary phases remain for reference.
-- **TEMP-01B2V-A (priority before PLAYTEST-002):** the reproducible
-  advanced-clock strict-health threshold block remains unresolved. The
-  [subresolution clock diagnosis](../systems/ordinary-causal-advance.md) records
-  the numerical cause and architecture options; a solution with complete
-  current-version persistence and real-save validation
-  remain pending. **TEMP-01B3** still owns explicit G/P job domains and
-  conversion through the shared scheduler; **TEMP-01C/D/E/F** retain their
-  approved temporal migrations.
-- **TEMP-01B2V-A0 (decision pending):** a bounded instant strict-health
-  transition is now the preferred first experiment for the reference block.
-  Its no-wear, ordering, error-budget and save/resume conditions are specified;
-  neither this approximation nor a general effective-time policy or
-  compensated clocks has been implemented or authorized.
+- **TEMP-01B2V-A1 (approved and implemented):** the reference advanced-clock
+  strict-health block resolves through a bounded instant transition. Only an
+  earliest, positive integrated-wear cut at exact positive-band equality may
+  settle this way, with at most `1e-9 s` G of early regime change and one
+  health ULP of quantization. The full positive duration remains accounted
+  once; unsupported cuts still block atomically. Save/load and directed
+  ordinary/physical handoff were exercised. The [ordinary causal contract](../systems/ordinary-causal-advance.md)
+  records the rule and remaining limits. Persistent compensated clocks and a
+  general effective-time policy are not approved. **TEMP-01B3** still owns
+  explicit G/P job domains; **TEMP-01C/D/E/F** retain their approved temporal
+  migrations.
 - **TEMP-01B2V-B (pending runtime checks):** distinguish automatic pause for
   offline life support from confirmed survival terminal when deciding
   post-hibernation recovery; audit automatic debt and hibernation budget

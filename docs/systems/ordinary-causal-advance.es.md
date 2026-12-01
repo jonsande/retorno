@@ -1,7 +1,8 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **activación productiva B2E implementada; validación B2V pendiente**.
+Estado: **activación productiva B2E y regla acotada de salud B2V-A1
+implementadas; resta validación B2V**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -9,7 +10,47 @@ todavía no está implementada.
 Las secciones B1C–B2D siguientes conservan la redacción de cada hito como
 evidencia histórica; el contrato B2E inmediato describe la vía productiva.
 
-## Decisión B2V-A0: transición instantánea acotada de salud (solo evaluación)
+## B2V-A1 aprobado e implementado: transición instantánea acotada de salud estricta
+
+Solo en avance ordinario, una previsión de desgaste integrado puede proyectar
+al instante actual un corte positivo de salud estricta si la salud está
+exactamente en `0,85`, `0,60` o `0,35`, la petición exterior es representable,
+ese corte de salud es el primer límite positivo, G o P no puede representar su
+duración y el adelanto no supera `1e-9 s` G. La búsqueda de desgaste debe
+demostrar primero el cruce positivo dentro de la petición. Los cortes de salud
+exactamente iguales se resuelven de uno en uno, con nueva previsión tras cada
+transición efectiva; no se agrupan cortes próximos
+distintos. Un corte anterior de trabajo, llegada, electricidad, riesgo o
+supervivencia conserva su prioridad. Desgaste nulo, modo dios, sistemas
+bloqueados, previsiones diferidas, salud cero inclusiva y saltos materiales de
+salud no reciben excepción.
+
+El límite seleccionado se convierte en causa de tiempo cero dentro del bucle
+instantáneo acotado existente. La salud pasa un paso `nextafter` por debajo
+del umbral estricto, se aplican el clasificador y las consecuencias vigentes,
+y se reconstruyen trabajos, regulación eléctrica y todas las previsiones.
+El instante no debita tiempo, energía, integral de desgaste, ETA, riesgo,
+mantenimiento ni edad de alertas. El tramo positivo siguiente integra una vez
+toda su duración seleccionada bajo el nuevo régimen. Salud, estado y eventos
+se confirman juntos mediante la transacción existente con candidato
+descartable; un candidato rechazado revierte. Se conservan los límites contra
+bucles sin progreso.
+
+La aproximación jugable aprobada adelanta el cambio de régimen como máximo
+`1e-9 s` G por cruce admitido y añade como máximo un ULP de salud. No omite
+tiempo transcurrido G/P/B ni necesita un débito compensatorio. Los ciclos
+repetidos de reparación/degradación pueden acumular esos errores acotados de
+inicio y cuantización; no se introduce un presupuesto persistente de error.
+Los casos fuera de la admisión mantienen el bloqueo numérico ordinario y el
+rollback. No cambian el formato de reloj o guardado, la navegación física ni
+la política general de resolución temporal. Otra frontera subresolución
+alcanzada tras proyectar el cambio de salud puede seguir bloqueando todo el
+candidato descartable; nunca se agrupa silenciosamente con ese evento.
+
+## Decisión B2V-A0: transición instantánea acotada de salud (evaluación histórica)
+
+Esta sección conserva la evaluación anterior a la autorización A1; la sección
+A1 precedente es el contrato implementado vigente.
 
 Retorno puede tratar como regla instantánea un cruce por desgaste físicamente
 justificado e insignificante para el juego. En el estado de referencia, la
@@ -51,7 +92,8 @@ ejecutar las consecuencias de salud vigentes y reiniciar el pronóstico
 instantáneo dentro de la transacción descartable. Debe demostrar que ese
 corte de salud es el primer límite positivo relevante; insertar sin más un
 límite de salud cero adelantaría trabajos anteriores. Un marcador repetido sin
-cambio efectivo sigue siendo bloqueo. Es una propuesta, no conducta vigente.
+cambio efectivo sigue siendo bloqueo. En A0 era una propuesta; A1 precedente
+es la conducta vigente.
 
 La transición de referencia se adelanta como máximo `5,55e-15 s`, cerca de
 `4,65e-8` de un ULP absoluto G/P. No se pierde duración G/P/B; el posible
@@ -82,7 +124,8 @@ cortes cercanos, exclusión terminal, guardado/carga, comparación de peticiones
 largas/subdivididas y presupuesto de error medido. El diseño relaja
 deliberadamente la hora exacta de inicio y hasta un ULP de salud solo bajo
 cotas jugables declaradas; no relaja el tiempo conservado ni repite débitos
-de recursos de intervalos positivos. B2V-A0 no autoriza implementación.
+de recursos de intervalos positivos. A0 no autorizó implementación; A1
+precedente sí.
 
 El alcance estimado de esta opción comprende el selector ordinario de cortes
 de salud, el bucle instantáneo acotado, las consecuencias de salud vigentes y
@@ -98,18 +141,18 @@ pueden depender del orden exacto o de un extremo inclusivo y necesitan su
 propia demostración. Este alcance es una hipótesis de diseño, no una
 autorización de implementación.
 
-## Decisión B2V-A sobre relojes subresolución (diagnóstico; implementación pendiente)
+## Decisión B2V-A sobre relojes subresolución (diagnóstico histórico)
 
 Con G=P=`1e9 s`, los sensores en salud `0.85` y desgaste positivo llegan a la
 primera salud representable estrictamente inferior tras
 `5.5477864512550296e-15 s` de tiempo local. El ULP absoluto binario64 de
 G/P es `1.1920928955078125e-7 s`. `first_integrated_wear_at()` devuelve
 correctamente el cruce local; sumarlo a cualquiera de los relojes absolutos
-deja ese reloj intacto. El selector ordinario lanza por ello
-`TemporalResolutionError` antes de integrar. Es un conflicto de representación,
+deja ese reloj intacto. Antes de B2V-A1, el selector ordinario lanzaba por
+ello `TemporalResolutionError` antes de integrar. Es un conflicto de representación,
 no una falta de pronóstico de desgaste ni un fallo del rollback.
-La [regresión productiva](../../tests/test_temp_01b2e.py) vigente comprueba
-la detención técnica pública y el resultado atómico sin avance.
+La [regresión productiva](../../tests/test_temp_01b2e.py) comprueba ahora el
+rollback técnico de un cruce no admitido que supera el límite aprobado.
 
 Tres alternativas tienen consecuencias distintas:
 
