@@ -9,6 +9,79 @@ before the shared G/P job scheduler can be introduced. The separately
 The B1C–B2D sections below retain their milestone-time wording as historical
 evidence; the B2E contract immediately below describes the productive path.
 
+## B2V-A subresolution clock decision (diagnosis; implementation pending)
+
+At G=P=`1e9 s`, sensors at health `0.85` with positive wear reach the first
+strictly lower representable health after `5.5477864512550296e-15 s` of
+local time. The absolute binary64 G/P ULP is `1.1920928955078125e-7 s`.
+`first_integrated_wear_at()` correctly returns the local crossing; adding it
+to either absolute clock leaves that clock unchanged. The ordinary selector
+therefore raises `TemporalResolutionError` before integration. This is a
+representation conflict, not a missing wear forecast or failed rollback.
+The existing [productive regression](../../tests/test_temp_01b2e.py) asserts
+the public technical stop and atomic zero-progress outcome.
+
+Three approaches have different consequences:
+
+1. Rounding every sub-ULP cut to the next absolute ULP is small and retains
+   the existing float-clock and save shape, but moves this health
+   transition by about 21 million times its selected local duration. It can
+   debit energy, wear, job ETA, risk, maintenance and alert age under the
+   wrong regime, and can collapse distinct local events into one timestamp.
+   This does not satisfy the causal or accounting contract.
+2. Keeping sub-ULP progress only in the current transaction avoids a save
+   format change and can order local events until the next representable
+   absolute instant. A terminal stop,
+   interruption, save or resumed request inside that interval would lose the
+   progress and could repeat debits. This also fails the current contract.
+3. Persisting compensated G/P/B clock coordinates and using them for ordinary
+   causal selection, integration, comparison and handoff would preserve local
+   order and resumability, including through save/load. It adds arithmetic,
+   validation and integration complexity and changes the clock representation
+   and its interactions with arrival, radio, narrative deadlines, physical transit,
+   serialization and event timestamps. It requires complete round-trip
+   persistence for the resulting current version, transactional tests and a
+   focused architecture review before implementation. Compatibility with
+   older experimental saves is not required.
+
+The recommended path is option 3, with each local cut committed once and a
+no-progress guard on the compensated coordinate. Outer requests whose entire
+duration is below the supported absolute-clock resolution remain rejected;
+that rule must be separate from internal cuts of a representable request.
+Existing global resolution checks must remain for genuinely unresolved cases.
+
+The current `ClockState` stores G, P and B as absolute binary64 values.
+`select_duration_boundary()` rejects a positive cut when adding it does not
+move G or P; `_advance_ordinary_causal_interval()` also requires each positive
+candidate to move absolute G. Merely relaxing either check leaves no saved
+record of the elapsed local time. Reforecasting from the same absolute date
+can repeat a cut or debit and can misorder a nearby job, arrival or survival
+transition. The physical selector's next-representable-instant rule is valid
+for its segment contract but cannot by itself preserve these ordinary local
+durations and distinct sub-ULP causes.
+
+A compensated-clock design would affect `ClockState`, the ordinary selector
+and candidate, job/risk and electrical/wear integration, P/B ageing, arrival
+and fixed G deadlines, radio and narrative opportunities, event order and
+timestamps, the `GameLoop` confirmed-duration boundary, and save/load's
+checksummed pickle payload and `save_version`. Stable-owner transactional
+publication must copy every new clock component. Departure currently builds
+`MotionState(clock.t, ..., clock.ship_elapsed_s)`; physical ticks then set G/P
+from segment samples, and a stopped physical journey can continue ordinarily
+in the same public request. A nonzero compensated remainder must cross both
+handoffs without being discarded, rounded into an extra duration, or debited
+again. The physical segment's local elapsed coordinate can remain authoritative
+only if its origin and return conversion preserve that same instant.
+
+If authorized, implementation can be divided into bounded, sequentially
+verified units: (1) compensated clock arithmetic and current-version save
+round-trip; (2) ordinary selector and transactional local cuts; (3) deadline,
+work and opportunity consumers with same-ULP ordering; (4) physical departure,
+arrival and mixed-request handoff; (5) runtime publication and directed
+end-to-end validation. Partial units are not independently releasable while
+their affected time paths still disagree. B2V-B's separate automatic-debt and
+hibernation-budget audit remains outside these units.
+
 ## B2E productive contract
 
 `Engine.tick()` now uses `_advance_ordinary_causal_interval()` for rest and

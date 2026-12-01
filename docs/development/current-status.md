@@ -91,11 +91,19 @@ transactional and knowledge contracts remain in force.
   implemented. B2E-F closes hibernation-end recovery after terminal/technical
   stops, publishes opening-tick events once and preserves confirmed local
   duration. The historical ordinary phases remain for reference.
-- **TEMP-01B2V (priority before PLAYTEST-002):** resolve the reproducible
-  advanced-clock strict-health threshold block, then validate with a real save.
-  The block is recorded, not resolved in B2E-F. **TEMP-01B3** still owns explicit G/P job domains and
+- **TEMP-01B2V-A (priority before PLAYTEST-002):** the reproducible
+  advanced-clock strict-health threshold block remains unresolved. The
+  [subresolution clock diagnosis](../systems/ordinary-causal-advance.md) records
+  the numerical cause and architecture options; a solution with complete
+  current-version persistence and real-save validation
+  remain pending. **TEMP-01B3** still owns explicit G/P job domains and
   conversion through the shared scheduler; **TEMP-01C/D/E/F** retain their
   approved temporal migrations.
+- **TEMP-01B2V-B (pending runtime checks):** distinguish automatic pause for
+  offline life support from confirmed survival terminal when deciding
+  post-hibernation recovery; audit automatic debt and hibernation budget
+  against confirmed duration instead of unnecessary absolute-date subtraction.
+  These checks are recorded for B2V-B and are not implemented in B2V-A.
 
 ## General roadmap beyond TEMP-01
 

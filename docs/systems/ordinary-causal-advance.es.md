@@ -9,6 +9,86 @@ todavía no está implementada.
 Las secciones B1C–B2D siguientes conservan la redacción de cada hito como
 evidencia histórica; el contrato B2E inmediato describe la vía productiva.
 
+## Decisión B2V-A sobre relojes subresolución (diagnóstico; implementación pendiente)
+
+Con G=P=`1e9 s`, los sensores en salud `0.85` y desgaste positivo llegan a la
+primera salud representable estrictamente inferior tras
+`5.5477864512550296e-15 s` de tiempo local. El ULP absoluto binario64 de
+G/P es `1.1920928955078125e-7 s`. `first_integrated_wear_at()` devuelve
+correctamente el cruce local; sumarlo a cualquiera de los relojes absolutos
+deja ese reloj intacto. El selector ordinario lanza por ello
+`TemporalResolutionError` antes de integrar. Es un conflicto de representación,
+no una falta de pronóstico de desgaste ni un fallo del rollback.
+La [regresión productiva](../../tests/test_temp_01b2e.py) vigente comprueba
+la detención técnica pública y el resultado atómico sin avance.
+
+Tres alternativas tienen consecuencias distintas:
+
+1. Redondear todos los cortes sub-ULP al siguiente ULP absoluto es sencillo y
+   conserva los relojes float y la forma del guardado, pero desplaza esta
+   transición de salud unas 21 millones de veces su duración local seleccionada.
+   Puede debitar energía, desgaste, ETA, riesgo, mantenimiento y edad de alertas
+   bajo el régimen equivocado y juntar acontecimientos locales distintos en
+   una misma marca temporal. Incumple el contrato causal y contable.
+2. Conservar el progreso sub-ULP solo dentro de la transacción evita cambiar
+   el formato de guardado y permite ordenar acontecimientos locales hasta el
+   siguiente instante absoluto representable.
+   Un terminal, una interrupción, un guardado o una petición reanudada dentro
+   del intervalo perdería ese progreso y podría repetir débitos. También
+   incumple el contrato vigente.
+3. Persistir coordenadas compensadas G/P/B y utilizarlas en selección causal
+   ordinaria, integración, comparación y traspaso preservaría el orden local y
+   la reanudación, incluso tras guardar y cargar. Añade complejidad aritmética,
+   de validación e integración, y cambia la representación de relojes y su
+   relación con llegada, radio, fechas narrativas, tránsito físico, serialización y marcas
+   temporales de eventos. Requiere persistencia íntegra de la nueva versión
+   vigente, pruebas transaccionales y una revisión arquitectónica dirigida
+   antes de implementarse. No se exige compatibilidad con guardados de
+   versiones experimentales anteriores.
+
+La vía recomendada es la alternativa 3: confirmar cada corte local una vez y
+vigilar el progreso en la coordenada compensada. Las peticiones exteriores
+cuya duración completa está por debajo de la resolución absoluta soportada
+siguen rechazadas; esta regla debe separarse de los cortes internos de una
+petición representable. Las comprobaciones globales de resolución se conservan
+para los casos realmente irresolubles.
+
+El `ClockState` actual almacena G, P y B como valores absolutos binario64.
+`select_duration_boundary()` rechaza un corte positivo si su suma no mueve G
+o P; `_advance_ordinary_causal_interval()` también exige que cada candidato
+positivo mueva G absoluto. Relajar solo una comprobación deja el tiempo local
+transcurrido sin registro persistente. Pronosticar de nuevo desde la misma
+fecha absoluta puede repetir un corte o débito y alterar el orden de un
+trabajo, llegada o transición de supervivencia cercanos. La regla del
+siguiente instante representable del selector físico es válida para su
+contrato de segmentos, pero por sí sola no conserva estas duraciones locales
+ordinarias ni las causas sub-ULP distintas.
+
+Un diseño de relojes compensados afectaría a `ClockState`, el selector y
+candidato ordinarios, la integración de trabajos/riesgo, electricidad/desgaste
+y edad P/B, llegadas y fechas G fijas, oportunidades de radio y narrativa,
+orden y marcas de eventos, la frontera de duración confirmada de `GameLoop`
+y el payload pickle con checksum y `save_version` del guardado. La publicación
+transaccional con propietarios estables debe copiar cada componente nuevo del
+reloj. La salida física construye hoy `MotionState(clock.t, ...,
+clock.ship_elapsed_s)`; los ticks físicos fijan después G/P a partir de
+muestras del segmento, y una navegación física concluida puede continuar
+ordinariamente en la misma petición pública. Un residuo compensado no nulo
+debe cruzar ambos traspasos sin perderse, redondearse a duración extra ni
+debitarse otra vez. El tiempo local del segmento físico solo puede seguir
+siendo autoritativo si su origen y su conversión de vuelta conservan el mismo
+instante.
+
+Si se autoriza, la implementación puede dividirse en unidades acotadas con
+verificación sucesiva: (1) aritmética de reloj compensado y guardado/carga
+íntegros de la versión vigente; (2) selector ordinario y cortes locales
+transaccionales; (3) consumidores de fechas, trabajos y oportunidades con
+orden sub-ULP; (4) salida física, llegada y traspaso en petición mixta;
+(5) publicación del runtime y validación dirigida de extremo a extremo.
+Ninguna unidad parcial puede entregarse de forma independiente mientras sus
+rutas temporales afectadas discrepen. La auditoría separada de deuda
+automática y presupuesto de hibernación de B2V-B queda fuera de estas unidades.
+
 ## Contrato productivo B2E
 
 `Engine.tick()` usa ahora `_advance_ordinary_causal_interval()` en reposo y

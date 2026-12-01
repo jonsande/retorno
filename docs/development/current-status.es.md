@@ -96,12 +96,21 @@ contratos causales, económicos, transaccionales y de conocimiento.
   final de una hibernación terminal o técnicamente bloqueada, publica una vez
   los eventos del paso inicial y conserva la duración local confirmada. Las
   fases ordinarias históricas quedan como referencia.
-- **TEMP-01B2V (prioritario antes de PLAYTEST-002):** resolver el bloqueo
-  reproducible de umbral estricto de salud con reloj avanzado y después validar
-  con un guardado real. El bloqueo queda registrado, sin resolver en B2E-F.
+- **TEMP-01B2V-A (prioritario antes de PLAYTEST-002):** sigue sin resolverse el
+  bloqueo reproducible de umbral estricto de salud con reloj avanzado. El
+  [diagnóstico de relojes subresolución](../systems/ordinary-causal-advance.es.md)
+  registra la causa numérica y las alternativas arquitectónicas; quedan
+  pendientes una solución con persistencia íntegra de la versión vigente y
+  su validación.
   **TEMP-01B3** conserva los dominios G/P
   explícitos de trabajos y su conversión en el planificador común;
   **TEMP-01C/D/E/F** conservan sus migraciones temporales aprobadas.
+- **TEMP-01B2V-B (comprobaciones de runtime pendientes):** distinguir la pausa
+  automática por soporte vital offline del terminal de supervivencia confirmado
+  al decidir la recuperación posterior a hibernación; auditar la deuda
+  automática y el presupuesto de hibernación frente a la duración confirmada
+  en lugar de restas innecesarias de fechas absolutas. Quedan registradas para
+  B2V-B y no se implementan en B2V-A.
 
 ## Roadmap general posterior a TEMP-01
 
