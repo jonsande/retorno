@@ -94,7 +94,7 @@ def test_reached_endpoint_keeps_a_pending_job_frontier(frontier):
     with pytest.raises(NavigationAdvanceBlocked) as blocked:
         GameLoop(engine, state).step(REQUEST_S)
 
-    assert blocked.value.elapsed_s == END - START
+    assert blocked.value.elapsed_s == PHASE_S
     assert state.clock.t == END
     assert engine.steps == [PHASE_S]
     assert (state.jobs.jobs["J"].eta_s if frontier == "completion"
@@ -133,7 +133,7 @@ def test_phase_change_closes_tail_only_after_resolving_transition(next_phase, bl
     if blocks:
         with pytest.raises(NavigationAdvanceBlocked) as blocked:
             GameLoop(engine, state).step(REQUEST_S)
-        assert blocked.value.elapsed_s == END - START
+        assert blocked.value.elapsed_s == PHASE_S
     else:
         GameLoop(engine, state).step(REQUEST_S)
     assert state.clock.t == END

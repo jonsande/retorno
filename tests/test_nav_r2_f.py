@@ -73,7 +73,7 @@ def test_representational_final_remainder_does_not_repeat_or_count_time(monkeypa
     result = repl._execute_hibernate(loop, years)
     assert not result.woke_early
     assert state.clock.t == 1e9 + 1.0
-    assert result.actual_years == (state.clock.t - 1e9) / Balance.YEAR_S
+    assert result.actual_years == requested_s / Balance.YEAR_S
 
 
 def test_no_progress_before_any_tick_wakes_with_technical_boundary():

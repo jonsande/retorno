@@ -44,6 +44,7 @@ class GameLoop:
         self._lifecycle_lock = threading.RLock()
         self._timing_lock = threading.Lock()
         self._auto_debt_s = 0.0
+        self._confirmed_advance_s: float | None = None
         self._auto_thread_id: int | None = None
         self._closed = False
         self._auto_tick_enabled = True
@@ -189,6 +190,7 @@ class GameLoop:
             # Join any active worker before touching the same state.
             self.stop()
         events: list[Event] = []
+        self._confirmed_advance_s = None
         elapsed = 0.0
         remaining_s = total_s
         with self._lock:
@@ -265,7 +267,9 @@ class GameLoop:
                 events.extend(batch)
                 if not snapped_to_endpoint:
                     remaining_s = max(0.0, remaining_s - step)
-                elapsed = self.state.clock.t - start_t
+                # The selected physical duration is the confirmed local debit.
+                # Subtracting large absolute clocks can erase its low bits.
+                elapsed += step
                 self.state.clock.last_dt = elapsed
                 arrived = ((physical is not None and self.state.ship.physical_transit is None)
                            or (stop_at_arrival and not self.state.ship.in_transit
@@ -273,6 +277,7 @@ class GameLoop:
                 interrupted = stop_when(self.state, batch) if stop_when is not None else False
             if interrupted or (arrived and stop_at_arrival) or single_causal_step:
                 break
+        self._confirmed_advance_s = elapsed
         return events
 
     def drain_events(self) -> list[tuple[str, Event]]:
@@ -358,6 +363,7 @@ class GameLoop:
                         break
                     with self._lock:
                         before_t = self.state.clock.t
+                    self._confirmed_advance_s = None
                     try:
                         events = self.advance_interval(self.tick_s)
                     except NavigationAdvanceBlocked as exc:
@@ -372,7 +378,9 @@ class GameLoop:
                             "automatic_internal_error", f"{type(exc).__name__}: {exc}", [], 0.0)
                         return
                     with self._lock:
-                        committed = self.state.clock.t - before_t
+                        committed = (self._confirmed_advance_s
+                                     if self._confirmed_advance_s is not None
+                                     else self.state.clock.t - before_t)
                         self._events_auto.extend(events)
                         terminal = self.state.os.terminal_lock
                     if terminal:

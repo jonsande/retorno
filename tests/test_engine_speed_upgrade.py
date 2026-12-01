@@ -91,9 +91,13 @@ class EngineSpeedUpgradeTests(unittest.TestCase):
     def setUp(self):
         self.state = create_initial_state_sandbox(seed=29)
         self.engine = Engine()
-        self.system = self.state.ship.systems['engines']
         self.system.base_decay_per_s = 0.0
         self.state.ship.docked_node_id = None
+
+    @property
+    def system(self):
+        # Ordinary causal commits replace internal GameState objects.
+        return self.state.ship.systems['engines']
 
     def destination(self, local=False, ident='SPEED_TEST'):
         s = self.state
@@ -228,6 +232,7 @@ class EngineSpeedUpgradeTests(unittest.TestCase):
             self.assertEqual(self.system.state, expected)
         # Removing the module while damaged never restores nominal speed.
         self.system.health = .5
+        self.refresh()
         self.module_job('uninstall', SPEED)
         self.assertEqual(self.system.state, SystemState.DAMAGED)
         self.assertEqual(s.ship.effective_cruise_speed(), .3)
@@ -239,6 +244,7 @@ class EngineSpeedUpgradeTests(unittest.TestCase):
                 s = deepcopy(self.state)
                 s.ship.systems['engines'].health = health
                 s.ship.installed_modules = [SPEED] if module else []
+                self.engine._apply_health_state(s.ship.systems['engines'], s, [], cause='module_install')
                 expected_fuel = self.engine.estimate_travel_fuel(s, target)
                 duration = self.engine.estimate_travel_duration(s, target)
                 self.assertAlmostEqual(duration, 4 / beta * Balance.YEAR_S)
@@ -315,6 +321,7 @@ class EngineSpeedUpgradeTests(unittest.TestCase):
                 s = deepcopy(self.state)
                 s.ship.installed_modules = modules
                 s.ship.systems['engines'].health = health
+                self.engine._apply_health_state(s.ship.systems['engines'], s, [], cause='degradation')
                 s.ship.cruise_speed_ly_per_year = 0
                 s.ship.antimatter_capsules = 0
                 self.assertEqual(self.engine.estimate_travel_duration(s, target), 1000)
@@ -505,6 +512,7 @@ class EngineSpeedUpgradeTests(unittest.TestCase):
             with self.subTest(beta=beta):
                 s = deepcopy(self.state)
                 s.ship.installed_modules = [SPEED]
+                self.engine._apply_health_state(s.ship.systems['engines'], s, [], cause='module_install')
                 self.engine.apply_action(s, parse_command(f'engines speed {beta}'))
                 quote = self.engine.estimate_travel_fuel(s, target)
                 self.assertAlmostEqual(quote, base*factor)

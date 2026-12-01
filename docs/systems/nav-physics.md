@@ -76,13 +76,17 @@ restores the previous automatic-time setting after normal or legitimate early
 wake, provided the game is not terminal. A still unresolved technical boundary
 leaves automatic time paused and reports a warning; the current save can be
 reloaded after a correction. The full ordinary ship subsystems remain active.
+Offline life support during its viability grace also pauses automatic time,
+but is not a confirmed terminal state: post-hibernation exploration recovery
+still runs. Confirmed terminal lock or offline `core_os` suppresses recovery.
 
 ## Automatic time debt (PT001-01/09-B)
 
 `GameLoop` counts monotonic time only while its automatic worker is active.
 Pending time includes the fractional next tick. Each completed automatic
-request subtracts the **actual committed galactic-clock advance**, not its
-requested duration. At most two one-second requests run in one catch-up pass;
+request subtracts the **confirmed local G duration**, not its requested
+duration or a subtraction of large absolute clocks. At most two one-second
+requests run in one catch-up pass;
 if another is due, the worker yields at least 50 ms before continuing. Each
 request releases the state lock between causal advances. A nanosecond-scale
 comparison tolerance prevents a sub-resolution remainder from spinning. In an
@@ -135,6 +139,10 @@ public request reports how much time was committed.
 
 For an unsnapped public duration, `GameLoop.advance_interval()` keeps a local
 remaining-duration budget and debits only successfully integrated steps.
+Its reported `clock.last_dt` is the sum of those confirmed local steps;
+hibernation also debits its remaining budget and reports elapsed years from
+confirmed local duration. Absolute G remains the position of the clock and
+the basis for endpoint and transition checks.
 Subtracting two absolute G dates may round a representable job ETA downward;
 that rounded difference must not replace the requested local duration. The
 existing absolute endpoint rule remains for nominal endpoint snapping.

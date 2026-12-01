@@ -1,14 +1,18 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **activación productiva B2E y regla acotada de salud B2V-A1
-implementadas; resta validación B2V**.
+Estado: **validación técnica TEMP-01B2 completada; activación productiva B2E,
+regla acotada de salud B2V-A1 y comprobaciones B2V-B/F implementadas;
+PLAYTEST-002 siguiente**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
 todavía no está implementada.
 Las secciones B1C–B2D siguientes conservan la redacción de cada hito como
 evidencia histórica; el contrato B2E inmediato describe la vía productiva.
+La suite general posterior ejecutada por el usuario superó **1002 pruebas en
+607,64 s (0:10:07)**. El diagnóstico de ETA físico subresolución sigue abierto;
+las migraciones temporales posteriores aprobadas siguen pendientes.
 
 ## B2V-A1 aprobado e implementado: transición instantánea acotada de salud estricta
 
@@ -226,6 +230,10 @@ automática y presupuesto de hibernación de B2V-B queda fuera de estas unidades
 
 `Engine.tick()` usa ahora `_advance_ordinary_causal_interval()` en reposo y
 tránsito local legado. El tránsito físico conserva su integrador físico.
+Una velocidad congelada inválida en un tránsito legado se rechaza con
+`ValueError` antes de iniciar la transacción ordinaria. Es un estado inválido,
+no una frontera causal recuperable; no se confirma ningún cambio de reloj ni
+de partida.
 `GameLoop.advance_interval()` comunica al coordinador ordinario la llegada,
 las condiciones de despertar y la petición de un solo paso, de modo que cada
 frontera confirmada puede detener una petición larga. `step()` y `step_many()`
@@ -268,9 +276,8 @@ entre 1×10 s y 10×1 s mediante `Engine.tick()`. Una partida nueva con semilla
 `GameLoop.advance_interval()` sin bloqueo causal. Con un reloj G avanzado,
 un sistema situado exactamente en un umbral de salud estricto puede requerir
 un cruce menor que un paso G representable; el selector comunica un bloqueo
-explícito de resolución sin debitar tiempo. Resolver este bloqueo numérico
-reproducible es prioritario en B2V antes de PLAYTEST-002; la auditoría separada
-del mantenimiento físico también queda para B2V.
+explícito de resolución sin debitar tiempo. Esta observación histórica quedó resuelta por B2V-A1. La auditoría separada
+del mantenimiento físico sigue pendiente.
 
 La comparación breve reproducible está en `tests/temporal_b2e_measure.py`
 (mediana de tres clones privados, salvo una muestra de partida larga). El

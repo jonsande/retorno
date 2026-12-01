@@ -1,14 +1,17 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2E productive activation and B2V-A1 bounded health rule implemented;
-remaining B2V validation pending**.
+Status: **TEMP-01B2 technical validation complete; B2E productive activation,
+B2V-A1 bounded health rule and B2V-B/F checks implemented; PLAYTEST-002 next**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
 [approved domain policy](temporal-domain-policy.md) is not yet implemented.
 The B1C–B2D sections below retain their milestone-time wording as historical
 evidence; the B2E contract immediately below describes the productive path.
+The subsequent user-run general suite passed **1002 tests in 607.64 s
+(0:10:07)**. The physical subresolution job-ETA diagnosis remains open; the
+approved later temporal migrations remain pending.
 
 ## B2V-A1 approved and implemented: bounded instant strict-health transition
 
@@ -216,6 +219,9 @@ hibernation-budget audit remains outside these units.
 
 `Engine.tick()` now uses `_advance_ordinary_causal_interval()` for rest and
 legacy local transit. Physical transit keeps its physical integrator.
+An invalid frozen speed in a legacy transit is rejected with `ValueError`
+before the ordinary transaction starts. It is an invalid state, not a
+recoverable causal frontier; no clock or game state is committed.
 `GameLoop.advance_interval()` passes arrival, wake predicates and single-step
 requests to the ordinary coordinator, so each confirmed frontier can stop a
 long request. `step()` and `step_many()` retain their event-list interfaces;
@@ -255,9 +261,8 @@ completed 1,000,000 requested G seconds through `GameLoop.advance_interval()`
 without a causal block. At an advanced G clock, a system starting exactly on
 a strict health threshold can still require a crossing smaller than one
 representable G step; the selector reports an explicit resolution block
-without debiting time. Resolving this reproducible numerical block is a
-priority B2V issue before PLAYTEST-002; the separate physical maintenance
-audit also remains for B2V.
+without debiting time. This historical observation was addressed by B2V-A1. The separate physical
+maintenance audit remains pending.
 
 The short reproducible comparison is `tests/temporal_b2e_measure.py` (median
 of three private clones except one long-game sample). Historical versus causal

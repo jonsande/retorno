@@ -120,6 +120,35 @@ A positive horizon, job ETA or proper-time limit that cannot advance the
 floating-point clock raises the same controlled error. The selector does not
 round a causal instant forward to manufacture progress.
 
+### TEMP-01B2V-B physical ETA diagnosis (open)
+
+At G=P=`1e9 s` (G ULP `1.1920928955078125e-7 s`), start a normal
+`CargoAudit` job with ETA `11 s`, then a nominal physical trip. Three DEBUG
+waits of `0.1`, `0.2`, and `10.7 s` leave the running job at G=`1000000011`
+with ETA `1.7763568394002505e-15 s`. The decimal durations total 11 s;
+successive binary64 ETA subtractions leave this arithmetic residue. The next
+physical advance raises `TemporalResolutionError: positive job ETA is below
+galactic clock resolution` before changing the next tick. A separate wait of
+`10.99999999 s` from the same initial state leaves about `1e-8 s`: that is a
+deliberately positive remaining duration, although it is also below the G
+ULP. The selector cannot infer from ETA and G alone which history produced
+the remainder. The guard preserves the currently approved rule that a
+positive ETA is not silently completed or charged as a full clock quantum.
+
+These commands use DEBUG wait; an equivalent arithmetic residue during
+ordinary play has not been demonstrated. A job active during physical travel
+can encounter fractional cuts, so the risk is not ruled out. A blocked job
+prevents further physical time advance; `job cancel <id>` is currently allowed
+in transit and the reproduced game advances after cancellation, at the cost
+of losing that job's progress. No saved PT001 original was modified.
+
+A bounded local ETA rounding rule could settle a proven one-ULP arithmetic
+residue at the current representable instant, but would change the approved
+positive-ETA and exact-completion contract. Rounding every sub-G-ULP ETA
+would also settle the distinct `1e-8 s` case early. Persisting more precise
+time would have much wider cost. These options require a design decision;
+B2V-B introduces none of them and does not change the physical selector.
+
 ## Causal integration contract
 
 At an interval start, resolve eligible QUEUED activation checks and sample the

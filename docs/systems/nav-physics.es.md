@@ -82,13 +82,18 @@ previa de avance automático si la partida no está en estado terminal. Una
 frontera técnica aún no resuelta mantiene el tiempo automático pausado y
 emite un aviso; el guardado puede recargarse después de corregir el defecto.
 Los subsistemas ordinarios de la nave siguen activos.
+El soporte vital apagado durante su gracia de viabilidad también pausa el
+tiempo automático, pero no es un estado terminal confirmado: la recuperación
+exploratoria posterior a hibernación sigue ejecutándose. El bloqueo terminal
+confirmado o `core_os` apagado impide esa recuperación.
 
 ## Deuda temporal automática (PT001-01/09-B)
 
 `GameLoop` cuenta tiempo monotónico solo mientras su hilo automático está
 activo. El tiempo pendiente incluye la fracción del siguiente tick. Cada
-solicitud automática completada descuenta el **avance galáctico efectivamente
-confirmado**, no la duración solicitada. Una tanda de recuperación ejecuta como
+solicitud automática completada descuenta la **duración G local confirmada**,
+no la duración solicitada ni una resta de relojes absolutos grandes. Una tanda
+de recuperación ejecuta como
 máximo dos solicitudes de un segundo; si queda otra vencida, el hilo cede al
 menos 50 ms antes de continuar. Cada solicitud libera el lock del estado entre
 avances causales. Una tolerancia comparativa del orden de un nanosegundo evita
@@ -144,7 +149,12 @@ tiempo ya ejecutado.
 
 Para una duración pública sin ajuste al extremo nominal,
 `GameLoop.advance_interval()` conserva un presupuesto local de duración
-restante y descuenta solo los tramos integrados con éxito. La resta de dos
+restante y descuenta solo los tramos integrados con éxito.
+El `clock.last_dt` comunicado suma esos tramos locales confirmados; la
+hibernación también descuenta su presupuesto pendiente y comunica los años
+transcurridos a partir de la duración local confirmada. G absoluto sigue
+siendo la posición del reloj y la base de las comprobaciones de extremos y
+transiciones. La resta de dos
 fechas G absolutas puede redondear a la baja un ETA representable; ese
 resultado redondeado no debe sustituir la duración local solicitada. Se
 conserva la regla existente de ajuste al extremo nominal. Los restos locales

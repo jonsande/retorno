@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import asdict
 import math
+import pickle
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -87,7 +88,9 @@ class TemporalClockTests(unittest.TestCase):
         self.engine.tick(self.state, 10 * Balance.DAY_S)
         expected = (3 * math.sqrt(0.75) + 7) * Balance.DAY_S
         self.assertFalse(self.state.ship.in_transit)
-        self.assertEqual(self.state.clock.t, 10 * Balance.DAY_S)
+        # Crossing two confirmed legs can differ by one representational ULP.
+        self.assertAlmostEqual(self.state.clock.t, 10 * Balance.DAY_S,
+                               delta=math.ulp(10 * Balance.DAY_S))
         self.assertAlmostEqual(self.state.clock.ship_elapsed_s, expected)
         self.assertAlmostEqual(self.state.clock.bio_elapsed_s, expected)
 
@@ -126,9 +129,11 @@ class TemporalClockTests(unittest.TestCase):
             with self.subTest(beta=beta):
                 self.transit(beta=beta)
                 before = asdict(self.state.clock)
+                before_state = pickle.dumps(self.state)
                 with self.assertRaises(ValueError):
                     self.engine.tick(self.state, 1.0)
                 self.assertEqual(asdict(self.state.clock), before)
+                self.assertEqual(pickle.dumps(self.state), before_state)
         for beta in (-0.1, 1.0, math.inf, math.nan):
             with self.assertRaises(ValueError):
                 proper_time_interval(1.0, beta)

@@ -265,6 +265,10 @@ class Engine:
     NOMINAL_PROPER_ACCELERATION_M_S2 = 1.0
 
     def tick(self, state: GameState, dt: float) -> list[Event]:
+        # A malformed persisted fixed-speed transit is an invalid input, not a
+        # recoverable causal frontier. Reject it before staging or mutation.
+        if state.ship.in_transit and state.ship.physical_transit is None:
+            proper_time_interval(0.0, state.ship.transit_speed_ly_per_year)
         if state.ship.physical_transit is not None:
             if dt == 0:
                 return []

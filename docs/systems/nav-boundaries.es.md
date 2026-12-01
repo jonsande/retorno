@@ -125,6 +125,38 @@ avanzar el tiempo. Un horizonte positivo, ETA de trabajo o límite propio que
 no pueda avanzar el reloj de coma flotante produce el mismo error controlado.
 El selector no redondea un instante causal hacia delante para fabricar progreso.
 
+### Diagnóstico B2V-B de ETA físico (abierto)
+
+En G=P=`1e9 s` (ULP de G `1.1920928955078125e-7 s`), se inicia un trabajo
+normal `CargoAudit` con ETA `11 s` y después un viaje físico nominal. Tres
+esperas DEBUG de `0.1`, `0.2` y `10.7 s` dejan el trabajo en curso en
+G=`1000000011` con ETA `1.7763568394002505e-15 s`. Las duraciones decimales
+suman 11 s; las restas sucesivas de ETA en binary64 dejan ese residuo
+aritmético. El siguiente avance físico produce `TemporalResolutionError:
+positive job ETA is below galactic clock resolution` antes de modificar el
+tick siguiente. Otra espera de `10.99999999 s` desde el mismo estado inicial
+deja aproximadamente `1e-8 s`: es una duración restante deliberadamente
+positiva, aunque también inferior al ULP de G. El selector no puede deducir
+solo de ETA y G qué historial produjo el resto. La protección conserva la
+regla aprobada de no completar silenciosamente una ETA positiva ni cobrarla
+como un cuanto completo del reloj.
+
+Estos comandos usan la espera DEBUG; no se ha demostrado un residuo
+aritmético equivalente durante el juego ordinario. Un trabajo activo en
+viaje físico puede encontrar cortes fraccionarios, así que el riesgo no queda
+descartado. El trabajo bloqueado impide seguir avanzando el tiempo físico;
+`job cancel <id>` está permitido durante el tránsito y la partida reproducida
+avanza después de cancelarlo, perdiendo el progreso de ese trabajo. No se
+modificó ningún guardado PT001 original.
+
+Una regla local y acotada de redondeo de ETA podría resolver un residuo
+aritmético demostrado de un ULP en el instante representable actual, pero
+cambiaría el contrato aprobado de ETA positiva y finalización exacta.
+Redondear todas las ETA inferiores al ULP de G también anticiparía el caso
+distinto de `1e-8 s`. Persistir tiempo más preciso tendría un coste mucho
+mayor. Estas opciones requieren una decisión de diseño; B2V-B no introduce
+ninguna ni modifica el selector físico.
+
 ## Contrato de integración causal
 
 Al inicio de cada intervalo, resolver las comprobaciones de activación QUEUED

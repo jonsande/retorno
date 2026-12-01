@@ -63,13 +63,30 @@ Las medidas breves y el bloqueo de resolución de salud estricta constan en
 La validación dirigida TEMP-01B2E-F superó 19 pruebas B2E, 56 regresiones
 relacionadas de hibernación/avance automático/físico y 10 de arranque. No se
 ejecutaron la suite general ni benchmarks.
+Las ejecuciones dirigidas TEMP-01B2V-B superaron 46 casos nuevos/productivos/
+de runtime y 60 casos relacionados A1/supervivencia/físicos/de hibernación.
+Copias privadas en memoria de PT001-04 y PT001-05 avanzaron un segundo físico
+y completaron guardado/carga de la versión vigente; PT001-06 conservó su
+bloqueo causal de supervivencia esperado. La reproducción de ETA físico
+subresolución y su vía de recuperación
+constan en [fronteras de navegación](../systems/nav-boundaries.es.md).
+La ejecución general posterior del usuario, con 1 002 pruebas, identificó
+regresiones en seis módulos legados. TEMP-01B2V-B-F adapta sus expectativas
+a la sustitución de objetos tras la transacción, la partición causal de
+intervalos, las duraciones locales confirmadas y redondeos de un ULP. Su
+corrección productiva rechaza velocidades congeladas inválidas antes de
+iniciar la transacción. Los seis módulos afectados y las regresiones B2V-B
+relacionadas superaron una ejecución dirigida. La suite general posterior
+ejecutada por el usuario superó **1002 pruebas en 607,64 s (0:10:07)**, con
+lo que se completa la validación técnica de TEMP-01B2. PLAYTEST-002 es la
+siguiente actividad. El diagnóstico de ETA físico subresolución sigue abierto.
 
 | ID | Estado | Incidencia o resultado aprobado; trabajo técnico pendiente |
 | --- | --- | --- |
 | PT001-01/09 | B implementado; validación general definitiva completada | El tiempo automático conserva la deuda activa tras plazos incumplidos y la recupera con pasos acotados y cesiones. Pausas, avance manual, hibernación, errores y cierre descartan la deuda; los reinicios permitidos comienzan épocas nuevas. Superadas 727 pruebas y 169 subpruebas. Quedan abiertos la sobrecarga sostenida y la percepción en terminal real; véase el [diagnóstico](../testing/pt001-01-09-diagnosis.es.md). |
 | PT001-06 | 06A: carga protegida; transición causal pendiente | La partida real carga en CLI y Textual; el avance se pausa y se informa cuando `core_os` ya está apagado durante tránsito físico. Se impide apagar `core_os` o `life_support` mediante comandos públicos mientras hay tránsito físico. El terminal apagado conserva sus restricciones: la partida afectada no puede reanudar el viaje sin una futura transición causal de supervivencia, fuera de 06A. |
 | PT001-07 | Aprobado; validación general definitiva completada | Recarga variable y reserva con umbral del 25 %, contabilidad energética y cortes causales tras la regulación eléctrica efectiva. Superadas 677 pruebas y 169 subpruebas. |
-| TEMP-01 | Activación productiva B2E implementada; B2V pendiente; B1A/B1B/B1C consolidados; B2A/B2B/B2C aprobados; B2D1/F interna; supervivencia B2D2/F aprobada; B2D2B/F, B2D2C/F, B2D3A/F y B2D3B/F implementadas internamente | La [reparación pasiva de bahía](../systems/drone-passive-repair.es.md) usa oportunidades persistentes por segundo propio. El [riesgo de emergencia](../systems/emergency-job-risk.es.md), incluidas las correcciones numéricas F/F2, usa un umbral exponencial persistente y exposición acumulada. B1C extrae fases del tick ordinario histórico; F/F2 preservan las duraciones locales y la resolución de extremos físicos. Validación general definitiva ejecutada por el usuario tras B1C-F2: **771 pruebas y 169 subpruebas superadas en 484,24 s**. El [diseño causal ordinario](../systems/ordinary-causal-advance.es.md) coordina narrativa programada, ventanas de radio conocidas, recuperación y vencimiento exacto de la gracia de soporte vital en G dentro de tramos transaccionales; B2D2-F comunica el apagado terminal en el extremo exacto y con duración cero. B2D2B separa el deslastre terminal seleccionado de la energía y el desgaste integrado del intervalo anterior, y revalida trabajos y radio. B2D2B-F alinea el sentido de cruce de umbrales eléctricos exactos entre selector e integrador causal e impide adelantar el deslastre temporizado. Una partida nueva completa con semilla 1810 termina una petición interna de 1 000 000 segundos G en la validación dirigida. B2E conecta el avance ordinario productivo con el coordinador causal. B2D2C selecciona cortes integrados de salud de sistemas, suelo del casco y radiación, y resuelve generación, distribución, trabajos, radio y supervivencia en sus fronteras. B2D2C-F contabiliza ETA y riesgo transcurridos antes del apagado terminal de core_os y elimina cortes redundantes de igualdad en salud estricta con relojes avanzados. B2D3A/F coordina mantenimiento de drones, fronteras de batería/dosis, retorno y operadores deshabilitados. B2D3B añade edad fraccionaria G de alertas, fronteras efectivas de alertas/radiación y revalidación en los extremos de la vía interna; B2D3B-F coordina las oportunidades finales con el cierre aritmético de la petición. Todos los trabajos productivos siguen en G; TEMP-01B3 y las migraciones TEMP-01C/D/E/F posteriores no han comenzado. |
+| TEMP-01 | Activación productiva B2E y B2V-A1/B/F implementadas; validación técnica TEMP-01B2 completada; PLAYTEST-002 siguiente; B1A/B1B/B1C consolidados; B2A/B2B/B2C aprobados; B2D1/F interna; supervivencia B2D2/F aprobada; B2D2B/F, B2D2C/F, B2D3A/F y B2D3B/F implementadas internamente | La [reparación pasiva de bahía](../systems/drone-passive-repair.es.md) usa oportunidades persistentes por segundo propio. El [riesgo de emergencia](../systems/emergency-job-risk.es.md), incluidas las correcciones numéricas F/F2, usa un umbral exponencial persistente y exposición acumulada. B1C extrae fases del tick ordinario histórico; F/F2 preservan las duraciones locales y la resolución de extremos físicos. Validación general definitiva ejecutada por el usuario tras B1C-F2: **771 pruebas y 169 subpruebas superadas en 484,24 s**. El [diseño causal ordinario](../systems/ordinary-causal-advance.es.md) coordina narrativa programada, ventanas de radio conocidas, recuperación y vencimiento exacto de la gracia de soporte vital en G dentro de tramos transaccionales; B2D2-F comunica el apagado terminal en el extremo exacto y con duración cero. B2D2B separa el deslastre terminal seleccionado de la energía y el desgaste integrado del intervalo anterior, y revalida trabajos y radio. B2D2B-F alinea el sentido de cruce de umbrales eléctricos exactos entre selector e integrador causal e impide adelantar el deslastre temporizado. Una partida nueva completa con semilla 1810 termina una petición interna de 1 000 000 segundos G en la validación dirigida. B2E conecta el avance ordinario productivo con el coordinador causal. B2D2C selecciona cortes integrados de salud de sistemas, suelo del casco y radiación, y resuelve generación, distribución, trabajos, radio y supervivencia en sus fronteras. B2D2C-F contabiliza ETA y riesgo transcurridos antes del apagado terminal de core_os y elimina cortes redundantes de igualdad en salud estricta con relojes avanzados. B2D3A/F coordina mantenimiento de drones, fronteras de batería/dosis, retorno y operadores deshabilitados. B2D3B añade edad fraccionaria G de alertas, fronteras efectivas de alertas/radiación y revalidación en los extremos de la vía interna; B2D3B-F coordina las oportunidades finales con el cierre aritmético de la petición. Todos los trabajos productivos siguen en G; TEMP-01B3 y las migraciones TEMP-01C/D/E/F posteriores no han comenzado. |
 | PT001-08 | 08-F2 implementado; validación dirigida completada | La hibernación normal de Textual permanece oscura durante el procesamiento; CLI guarda silencio tras limpiar la pantalla. El debug existente muestra progreso real. Los despertares ordinarios y las emergencias legítimas conservan su secuencia. Las excepciones y los bloqueos causales devueltos pausan el tiempo automático, muestran el avance real y omiten la narración de despertar; el evento final registrado comunica una detención técnica al consultarlo después. CLI puede guardar al salir. |
 | PT001-10 | Implementado; validación dirigida completada | Diagnósticos específicos EN/ES para alimentación y salud de motores, velocidad objetivo, tránsito/acoplamiento, rutas conocidas/alcance, combustible y restricciones eléctricas o del sistema operativo. CLI, Textual y filas de rutas comparten el resultado de solo lectura. La admisión y el cobro siguen en Engine. |
 | QA-01 | Auditoría futura pendiente | Auditar los scripts de regresión excluidos de la recogida automática de pytest, revisar sus contratos vigentes y decidir expresamente cuáles deben recogerse o ejecutarse por separado. PT001-01/09-A no implementa QA-01. |
@@ -108,12 +125,16 @@ contratos causales, económicos, transaccionales y de conocimiento.
   compensados persistentes ni una política general de tiempo efectivo.
   **TEMP-01B3** conserva los dominios G/P explícitos de trabajos;
   **TEMP-01C/D/E/F** conservan sus migraciones temporales aprobadas.
-- **TEMP-01B2V-B (comprobaciones de runtime pendientes):** distinguir la pausa
-  automática por soporte vital offline del terminal de supervivencia confirmado
-  al decidir la recuperación posterior a hibernación; auditar la deuda
-  automática y el presupuesto de hibernación frente a la duración confirmada
-  en lugar de restas innecesarias de fechas absolutas. Quedan registradas para
-  B2V-B y no se implementan en B2V-A.
+- **TEMP-01B2V-B (validación dirigida completada):** el soporte vital apagado
+  dentro de su gracia pausa el tiempo automático pero permite la recuperación
+  exploratoria posterior a hibernación. `last_dt` físico, deuda automática y
+  presupuestos de hibernación usan ahora duraciones locales confirmadas. El
+  [diagnóstico de ETA físico](../systems/nav-boundaries.es.md) reproduce un
+  residuo aritmético subresolución y un resto positivo distinto; cambiar la
+  regla de finalización física exige aprobación del diseño antes de modificar
+  el contrato actual de ETA exacta. El caso demostrado con espera DEBUG se
+  recupera cancelando el trabajo afectado y no impide por sí solo PLAYTEST-002.
+  Se desconoce la frecuencia en juego normal; PLAYTEST-002 sigue pendiente.
 
 ## Roadmap general posterior a TEMP-01
 

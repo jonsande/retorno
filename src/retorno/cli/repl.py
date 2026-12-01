@@ -7038,6 +7038,7 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
             data={"years": years},
         )
     remaining = total_s
+    confirmed_s = 0.0
     step_events: list[tuple[str, Event]] = []
     woke_early = False
     end_soc = start_soc
@@ -7083,6 +7084,8 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
                         or (wake_env_from_below and _hibernate_reached_env_threshold(current))))
             except NavigationAdvanceBlocked as exc:
                 ev = exc.events
+                confirmed_s += exc.elapsed_s
+                remaining = max(0.0, total_s - confirmed_s)
                 step_events.extend([("step", e) for e in ev])
                 woke_early = True
                 wake_reason = (f"emergency:{exc}" if str(exc) in {
@@ -7109,14 +7112,16 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
                     woke_early = True
                     wake_t = locked_state.clock.t
                     wake_reason = reason
-                advanced = locked_state.clock.t - before_t
-                progress_elapsed = locked_state.clock.t - start_t
+                advanced = (locked_state.clock.last_dt
+                            if locked_state.clock.t != before_t else 0.0)
+                confirmed_s += advanced
+                progress_elapsed = confirmed_s
                 arrived = until_arrival and not locked_state.ship.operational_in_transit
                 if advanced <= 0 and not arrived and not woke_early:
                     woke_early = True
                     wake_t = locked_state.clock.t
                     wake_reason = "causal_boundary:Physical phase cannot advance at clock resolution"
-            remaining -= advanced
+            remaining = max(0.0, total_s - confirmed_s)
             if on_progress is not None:
                 on_progress(progress_elapsed, total_s)
             if arrived:
@@ -7124,7 +7129,7 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
             if woke_early:
                 break
         with loop.with_lock() as locked_state:
-            actual_years = max(0.0, locked_state.clock.t - start_t) / Balance.YEAR_S
+            actual_years = confirmed_s / Balance.YEAR_S
             technical_block = bool(wake_reason and wake_reason.startswith("causal_boundary:"))
             _emit_runtime_event(
                 locked_state,
@@ -7148,13 +7153,15 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
         with loop.with_lock() as locked_state:
             locked_state.ship.is_hibernating = False
             terminal = (locked_state.os.terminal_lock
-                        or locked_state.ship.systems["core_os"].state == SystemState.OFFLINE
-                        or locked_state.ship.systems["life_support"].state == SystemState.OFFLINE)
+                        or locked_state.ship.systems["core_os"].state == SystemState.OFFLINE)
+            pause_for_support = (locked_state.ship.systems["life_support"].state
+                                 == SystemState.OFFLINE)
         # An ordinary wake restores the player's prior time policy. An
         # unresolved technical cut must stay paused so the automatic loop
         # cannot immediately repeat it; a deliberate pause stays paused too.
         unresolved = bool(wake_reason and wake_reason.startswith("causal_boundary:"))
-        loop.set_auto_tick(was_auto and not terminal and not unresolved)
+        loop.set_auto_tick(was_auto and not terminal and not pause_for_support
+                           and not unresolved)
     filtered = [pair for pair in step_events if pair[1].severity == Severity.CRITICAL
                 or pair[1].type in {EventType.ARRIVED, EventType.PHYSICAL_STOPPED,
                                     EventType.SYSTEM_STATE_CHANGED}]
