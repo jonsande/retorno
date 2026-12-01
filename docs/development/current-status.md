@@ -21,7 +21,7 @@ not a current implementation specification. Technical owners are indexed in
   hibernation processing took 12.00 s and 13.81 s, with arrival and unchanged
   fuel. R2-E had measured 3.44 s and 7.12 s. R2-F restricted extended blocks
   to stable nominal coast; no further optimization was attempted. See the
-  [R2-F measurement record](../../MEDICIONES-R2-F.json).
+  [R2-F measurement record](../testing/evidence/MEDICIONES-R2-F.json).
 - **Implemented in PT001-07B and corrected in 07B-F:** variable-load drone
   charging, reserve above 25% SoC, and causal cuts after effective regulation.
   The 07A proposal, previously held only in a

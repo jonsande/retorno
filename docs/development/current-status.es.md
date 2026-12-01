@@ -22,7 +22,7 @@ especificación vigente. Los documentos técnicos propietarios están en
   PT001-05 tardó 12,00 s y 13,81 s de procesamiento, con llegada y combustible
   inalterado. R2-E había medido 3,44 s y 7,12 s. R2-F restringió los bloques
   largos al crucero nominal estable; no se intentó otra optimización. Véase el
-  [registro de mediciones R2-F](../../MEDICIONES-R2-F.json).
+  [registro de mediciones R2-F](../testing/evidence/MEDICIONES-R2-F.json).
 - **Implementado en PT001-07B y corregido en 07B-F:** recarga de drones con
   carga variable, reserva por encima del 25 % y cortes causales tras la
   regulación efectiva. La propuesta 07A, antes conservada

@@ -88,7 +88,7 @@ Cinco repeticiones por caso, mediana de reloj monotónico, cargando de nuevo
 `PT001-02-second-block.dat` para cada muestra. El código base se extrajo de
 HEAD a `/tmp/nav_r1_baseline`; se usaron el mismo intérprete, datos y script
 [`nav_r1_benchmark.py`](../../tests/nav_r1_benchmark.py). Resultados brutos:
-[`MEDICIONES-R1.json`](../../MEDICIONES-R1.json). La cadencia se midió con
+[`MEDICIONES-R1.json`](evidence/MEDICIONES-R1.json). La cadencia se midió con
 [`nav_r1_cadence.py`](../../tests/nav_r1_cadence.py) y cinco ticks automáticos.
 
 | Magnitud | Antes | Después |

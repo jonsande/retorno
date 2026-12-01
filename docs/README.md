@@ -84,7 +84,7 @@ integration sequence, superseding e1's provisional subphase allocation.
   it is runtime content, not a replacement for technical documentation.
 - `data/lore/` contains narrative runtime assets. Most files are loaded only
   through explicit references from active content or a dedicated loader.
-- `BUGS.md`, `TODO.md`, `DONE.md`, and `borrame.md` are working or historical
+- `BUGS.md`, `TODO.md`, and `DONE.md` are working or historical
   notes. They are not normative descriptions of current behavior.
 
 ## Planned documentation work

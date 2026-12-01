@@ -86,7 +86,7 @@ Five repetitions per case, median monotonic-clock time, reloading
 `PT001-02-second-block.dat` for each sample. Baseline code was extracted from
 HEAD to `/tmp/nav_r1_baseline`; the same interpreter, data and
 [`nav_r1_benchmark.py`](../../tests/nav_r1_benchmark.py) script were used.
-Raw results: [`MEDICIONES-R1.json`](../../MEDICIONES-R1.json). Cadence used
+Raw results: [`MEDICIONES-R1.json`](evidence/MEDICIONES-R1.json). Cadence used
 [`nav_r1_cadence.py`](../../tests/nav_r1_cadence.py) and five automatic ticks.
 
 | Measure | Before | After |

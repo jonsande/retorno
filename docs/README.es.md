@@ -85,7 +85,7 @@ de integración vigente lo fija la hoja de ruta, no el reparto provisional de e1
   técnica.
 - `data/lore/` contiene recursos narrativos. La mayoría solo se carga mediante
   referencias explícitas desde contenido activo o mediante un loader dedicado.
-- `BUGS.md`, `TODO.md`, `DONE.md` y `borrame.md` son notas de trabajo o
+- `BUGS.md`, `TODO.md` y `DONE.md` son notas de trabajo o
   históricas. No son descripciones normativas del comportamiento vigente.
 
 ## Trabajo documental previsto
