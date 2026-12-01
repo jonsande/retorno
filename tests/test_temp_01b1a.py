@@ -246,7 +246,7 @@ def test_newly_available_bay_is_not_credited_retroactively(monkeypatch):
         return []
 
     monkeypatch.setattr(engine, "_process_jobs", changes_at_ordinary_job_stage)
-    engine.tick(state, 10.0)
+    engine._tick_interval(state, 10.0)
     assert state.ship.cargo_scrap == 100
     assert state.ship.drones["D1"].integrity == 0.0
     assert state.ship.drones["D1"].passive_repair_progress_s == 0.0

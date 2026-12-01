@@ -52,10 +52,11 @@ evento registra historia, pero no fija el dominio de duración de su causa.
    persistente; véase la [especificación](emergency-job-risk.es.md). La
    exposición de trabajos productivos sigue provisionalmente en G hasta la
    migración de dominios.
-10. **Empate exacto llegada/trabajo — aprobado, pendiente de B2.** Resolver
-    la llegada antes que el trabajo simultáneo y después revalidar el trabajo
+10. **Empate exacto llegada/trabajo — implementado en la vía ordinaria B2E.**
+    Resolver la llegada antes que el trabajo simultáneo y después revalidarlo
     contra el estado tras la llegada.
 
-Salvo la reparación pasiva B1A y el riesgo de emergencia B1B, estas decisiones no han cambiado la
-simulación. No autorizan TEMP-01C/D/E/F. Toda fase que añada progreso o
+Salvo la reparación pasiva B1A, el riesgo de emergencia B1B y el orden
+ordinario de llegada/trabajo B2E, las demás decisiones de dominios no han
+cambiado la simulación. No autorizan TEMP-01C/D/E/F. Toda fase que añada progreso o
 relojes persistentes debe conservar la fidelidad de guardado vigente.

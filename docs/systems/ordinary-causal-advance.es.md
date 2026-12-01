@@ -1,14 +1,80 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **B2A–B2D3B implementados en la vía interna; activación productiva
-pendiente de B2E**.
+Estado: **activación productiva B2E implementada; validación B2V pendiente**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
 todavía no está implementada.
+Las secciones B1C–B2D siguientes conservan la redacción de cada hito como
+evidencia histórica; el contrato B2E inmediato describe la vía productiva.
 
-## Reproducción del estado actual
+## Contrato productivo B2E
+
+`Engine.tick()` usa ahora `_advance_ordinary_causal_interval()` en reposo y
+tránsito local legado. El tránsito físico conserva su integrador físico.
+`GameLoop.advance_interval()` comunica al coordinador ordinario la llegada,
+las condiciones de despertar y la petición de un solo paso, de modo que cada
+frontera confirmada puede detener una petición larga. `step()` y `step_many()`
+conservan sus interfaces de listas de eventos; `advance_interval()` guarda en
+`clock.last_dt` la duración G local confirmada y `step()` la conserva sin
+recalcularla a partir de fechas absolutas.
+
+`OrdinaryCausalAdvanceResult` contiene las duraciones G locales solicitada,
+confirmada y pendiente, los eventos confirmados, `interrupted`, `terminal` y
+el `blocked_reason` interno. El terminal de supervivencia se distingue del
+bloqueo técnico aunque se conserve el texto interno heredado para las pruebas
+B2D. `Engine.tick()` lanza `OrdinaryAdvanceStopped` con el resultado tras una
+detención parcial técnica o terminal. `GameLoop` lanza
+`NavigationAdvanceBlocked` con tiempo y eventos confirmados; su mensaje público
+es genérico para bloqueos ordinarios y el diagnóstico interno va separado.
+Un terminal confirmado exactamente en el horizonte vuelve normalmente.
+Ninguna ruta reintenta un tramo fallido mediante `_tick_interval()`.
+
+Cada petición ordinaria conserva un solo registro de oportunidades narrativas,
+radiofónicas y de recuperación entre sus tramos causales. CLI y Textual reciben
+una vez el lote de eventos confirmados. El avance automático conserva la
+recuperación acotada de deuda monotónica; un terminal lo pausa sin fabricar un
+aviso técnico. La hibernación comprueba cada frontera ordinaria para un
+despertar legítimo, separa el terminal del bloqueo técnico y conserva el hilo
+de trabajo y la política de progreso debug. El paso inicial encola una vez
+sus eventos confirmados para CLI/Textual, incluso cuando el terminal coincide
+exactamente con el horizonte. La recuperación de exploración al terminar la
+hibernación se ejecuta tras un despertar normal o una interrupción no terminal,
+pero no después de un terminal confirmado ni de un bloqueo técnico pendiente:
+esa llamada puede avanzar planes estructurales, entregar contenido, reintentar
+radio y consumir RNG. Una llegada física puede ir
+seguida de tiempo ordinario dentro de la misma petición fija. `_tick_interval()`
+queda como referencia histórica de validación; `_process_jobs()` y las fases
+exteriores antiguas están fuera de la ruta ordinaria productiva. Las bases G
+actuales de trabajos y gracia del soporte vital no cambian.
+
+Validación dirigida: las cinco filas de `temporal_ordinary_probe.py` coinciden
+entre 1×10 s y 10×1 s mediante `Engine.tick()`. Una partida nueva con semilla
+1810 completó 1 000 000 segundos G solicitados mediante
+`GameLoop.advance_interval()` sin bloqueo causal. Con un reloj G avanzado,
+un sistema situado exactamente en un umbral de salud estricto puede requerir
+un cruce menor que un paso G representable; el selector comunica un bloqueo
+explícito de resolución sin debitar tiempo. Resolver este bloqueo numérico
+reproducible es prioritario en B2V antes de PLAYTEST-002; la auditoría separada
+del mantenimiento físico también queda para B2V.
+
+La comparación breve reproducible está en `tests/temporal_b2e_measure.py`
+(mediana de tres clones privados, salvo una muestra de partida larga). El
+tiempo histórico/causal aquí fue 213/135 ms para 1 s en reposo, 211/133 ms
+para 1 s con trabajo activo, 205/157 ms para 10 s con trabajo activo y en cola,
+213/139 ms con dron acoplado, 210/134 ms con dron desplegado, 206/131 ms para
+1 000 s en reposo y 208/297 ms para 1 000 000 s de partida nueva. En el caso
+causal de 1 s en reposo, selección/integración/clonación/confirmación costó
+0,87/0,53/1,83/0,16 ms; en la partida larga,
+44,42/25,59/32,43/3,11 ms. La integración mide la fase de duración causal;
+la clonación cubre todas las vueltas pickle. La mayor parte del coste inicial
+de ticks cortos procede de otras tareas del candidato: una perfilación dirigida
+atribuyó 261 de 312 ms instrumentados al planificador narrativo existente y
+216 ms a su evaluación de piezas forzadas. No había guardados reales de
+jugadores en este checkout y no se añadió una vía rápida paralela.
+
+## Referencia histórica reproducible
 
 Ejecutar la [sonda sintética](../../tests/temporal_ordinary_probe.py) desde
 la raíz del repositorio:
@@ -21,7 +87,7 @@ Crea estados sandbox desechables con semilla 1810, cargas base de sistemas
 y desgaste nulos, sin plazo narrativo, batería de 50 kWh y un trabajo
 `CARGO_AUDIT`. Cada escenario compara un `Engine.tick(10)` con diez
 `Engine.tick(1)`. El trabajo es sintético; la sonda no comprueba las reglas
-de admisión. Emite JSON. En esta versión se observaron estos valores:
+de admisión. Emite JSON. Antes de B2E se observaron estos valores:
 
 | Escenario | 1×10 s | 10×1 s | Consecuencia |
 | --- | --- | --- | --- |
@@ -32,13 +98,13 @@ de admisión. Emite JSON. En esta versión se observaron estos valores:
 | D1 acoplado, integridad 0, 100 de chatarra | Integridad 0,05; chatarra 99 | Integridad 0,50; chatarra 90 | La reparación pasiva cobra y repara una vez por llamada a `_update_drone_maintenance`, no según tiempo transcurrido. |
 
 Eran defectos de la base 01B0, no aserciones esperadas del futuro
-planificador. B1A corrigió la fila de reparación pasiva; quedan las otras
-cuatro. La sonda queda fuera de la recogida automática de pytest.
+planificador. B1A corrigió la fila de reparación pasiva; la sonda productiva
+de B2E corrige las otras cuatro. La sonda queda fuera de la recogida automática de pytest.
 Registra orden de eventos, ETA, energía, chatarra e integridad para comparar
 la corrección posterior sin dejar pruebas fallidas en la suite general.
 TEMP-01B0 no ejecutó suite general ni benchmarks.
 
-## Orden actual y fases reutilizables
+## Orden histórico B1C y fases reutilizables
 
 [`Engine.tick`](../../src/retorno/core/engine.py) envía el tránsito físico
 a una transacción preparada, pero el reposo y el tránsito ordinario a

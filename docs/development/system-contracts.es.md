@@ -5,11 +5,12 @@ a las especificaciones propietarias, sin sustituirlas. **Implementado** es el
 comportamiento actual; **aprobado** vincula el diseño aunque falte código;
 **propuesta** necesita una decisión técnica.
 
-- **Exigido; implementado en la vía física documentada:** movimiento físico,
+- **Exigido; implementado en las vías documentadas:** movimiento físico,
   relojes galáctico y propio, electricidad, radiación, desgaste, límites de
-  trabajos y propulsión avanzan causalmente allí. Un tick físico atómico
+  trabajos y propulsión avanzan causalmente donde existe soporte. Un tick físico atómico
   fallido conserva el estado consolidado. La finalización de trabajos
-  ordinarios todavía presenta la [limitación TEMP-01B0](../systems/ordinary-causal-advance.es.md).
+  ordinarios se resuelve ahora en fronteras causales G mediante B2E; un cruce
+  de salud estricto inferior a la resolución G aún puede bloquear expresamente.
   Propietarios: [física de navegación](../systems/nav-physics.es.md),
   [fronteras](../systems/nav-boundaries.es.md),
   [tiempo eléctrico](../systems/electrical-proper-time.es.md),
@@ -22,12 +23,13 @@ comportamiento actual; **aprobado** vincula el diseño aunque falte código;
   drones acoplados físicamente en bahía usan progreso persistente en tiempo
   propio de la nave y la calibración existente de chatarra, degradación y
   fallo. B2D3A coordina los cambios de condiciones en la vía ordinaria interna;
-  las vías ordinaria histórica y física productiva conservan sus límites
-  documentados. Propietario:
+  la vía ordinaria productiva usa esa coordinación tras B2E; la física
+  conserva su límite documentado de mantenimiento. Propietario:
   [reparación pasiva de drones](../systems/drone-passive-repair.es.md).
 - **Implementado en TEMP-01B1B:** los trabajos de emergencia acumulan riesgo
   persistente durante la ejecución efectiva; el tránsito físico corta ante
-  un fallo previsto. La fecha ordinaria del resultado conserva el límite B2.
+  un fallo previsto. Los resultados ordinarios se resuelven en fronteras
+  causales B2E.
   Propietario: [riesgo de trabajos de emergencia](../systems/emergency-job-risk.es.md).
 - **Invariante temporal aprobado; implementación parcial:** los procesos
   físicos internos de la nave usan tiempo propio. Los procesos externos usan

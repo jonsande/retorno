@@ -13,10 +13,10 @@
 
 # Lore scheduler, arcs, and singles
 
-## TEMP-01B2D1 internal ordinary coordination
+## TEMP-01B2D1 ordinary coordination, productive in B2E
 
 `run_lore_scheduler_tick()` retains its existing productive call contract.
-The internal ordinary causal coordinator may invoke its forced and periodic
+The ordinary causal coordinator may invoke its forced and periodic
 parts separately: a due `next_non_forced_eval_t` is a G frontier, while the
 forced evaluation occurs once at the end of the outer request. A job or
 electrical subdivision adds neither an extra forced roll nor an extra

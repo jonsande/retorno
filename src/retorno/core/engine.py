@@ -6,7 +6,7 @@ import pickle
 import random
 from copy import deepcopy
 from dataclasses import fields, replace
-from typing import Iterable
+from typing import Callable, Iterable
 import difflib
 import math
 from dataclasses import dataclass, field
@@ -196,17 +196,27 @@ class _CandidateRecentEvents(list):
 
 @dataclass(frozen=True, slots=True)
 class OrdinaryCausalAdvanceResult:
-    """Committed portion of an internal ordinary request, in local G seconds."""
+    """Committed portion of an ordinary request, in local G seconds."""
 
     requested_s: float
     advanced_s: float
     remaining_s: float
     events: tuple[Event, ...]
     blocked_reason: str | None = None
+    interrupted: bool = False
+    terminal: bool = False
 
 
 class OrdinaryCausalBlocked(RuntimeError):
     """A candidate needs a causal transition outside the B2B unit's contract."""
+
+
+class OrdinaryAdvanceStopped(RuntimeError):
+    """Public tick stopped after its confirmed ordinary portion."""
+
+    def __init__(self, result: OrdinaryCausalAdvanceResult) -> None:
+        super().__init__("Ordinary time advance stopped at a causal boundary")
+        self.result = result
 
 
 class Engine:
@@ -280,37 +290,12 @@ class Engine:
                     events.extend(self._finish_physical_transit(staged))
                 self._commit_physical_state(state, staged)
                 return events
-        # Stop at drone decision/completion boundaries. A large wait must not
-        # jump from a safe reserve to an exhausted drone before checking recall.
-        events: list[Event] = []
-        remaining = dt
-        while remaining > 0.0:
-            step = remaining
-            if not state.os.god_active:
-                for drone in state.ship.drones.values():
-                    if not drone.autorecall_enabled or drone.status not in {DroneStatus.DEPLOYED, DroneStatus.DOCKED}:
-                        continue
-                    jobs = [state.jobs.jobs[key] for key in state.jobs.active_job_ids
-                            if key in state.jobs.jobs and state.jobs.jobs[key].owner_id == drone.drone_id]
-                    if drone.status == DroneStatus.DOCKED and not any(j.job_type == JobType.DEPLOY_DRONE for j in jobs):
-                        continue
-                    returning = any(j.job_type == JobType.RECALL_DRONE for j in jobs)
-                    projected_spend = (Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S * remaining
-                                       + sum(self._drone_job_battery_cost(j.job_type) for j in jobs))
-                    if not returning and drone.battery - projected_spend > self._drone_return_reserve(state, drone) + 1e-12:
-                        continue
-                    for job in jobs:
-                        if job.eta_s > 0 and not job.params.get("awaiting_auto_move_confirmation"):
-                            step = min(step, job.eta_s)
-                    if drone.status == DroneStatus.DEPLOYED and not returning:
-                        rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
-                        until_recall = ((drone.battery - self._drone_return_reserve(state, drone)) / rate
-                                        if rate > 0 else 0.0)
-                        if until_recall > 1e-6:
-                            step = min(step, until_recall)
-            events.extend(self._tick_interval(state, step))
-            remaining = max(0.0, remaining - step)
-        return events
+        result = self._advance_ordinary_causal_interval(state, dt)
+        state.clock.last_dt = result.advanced_s
+        if ((result.terminal and result.remaining_s > 0)
+                or (not result.terminal and result.blocked_reason is not None)):
+            raise OrdinaryAdvanceStopped(result)
+        return list(result.events)
 
     @staticmethod
     def _physical_propulsion_available(state: GameState, intent: str) -> bool:
@@ -6260,9 +6245,12 @@ class Engine:
             selection, tuple(events), opportunities, closes_arithmetic_tail)
 
     def _advance_ordinary_causal_interval(
-        self, state: GameState, requested_s: float,
+        self, state: GameState, requested_s: float, *,
+        stop_when: Callable[[GameState, list[Event]], bool] | None = None,
+        stop_at_arrival: bool = False,
+        single_causal_step: bool = False,
     ) -> OrdinaryCausalAdvanceResult:
-        """Commit B2B legs independently; never used by productive tick/loop.
+        """Commit ordinary causal legs independently and report their outcome.
 
         A failed candidate cannot publish state, universe-rule scope, or events.
         Local durations remain authoritative; an unrepresentable positive tail
@@ -6284,7 +6272,7 @@ class Engine:
             if state.os.terminal_lock:
                 return OrdinaryCausalAdvanceResult(
                     requested_s, advanced, remaining, tuple(committed),
-                    f"terminal survival: {state.os.terminal_reason}")
+                    f"terminal survival: {state.os.terminal_reason}", terminal=True)
             first = False
             try:
                 with universe_rules_transaction():
@@ -6343,12 +6331,22 @@ class Engine:
                 zero_legs = 0
             else:
                 zero_legs += 1
+            # Observe every committed frontier. A long outer request must not
+            # pass a legitimate wake or arrival before calling its predicate.
+            if ((stop_when is not None and stop_when(state, list(ordered)))
+                    or (stop_at_arrival and any(event.type == EventType.ARRIVED
+                                                for event in ordered))
+                    or (single_causal_step and dt > 0.0)):
+                return OrdinaryCausalAdvanceResult(
+                    requested_s, advanced, remaining, tuple(committed),
+                    interrupted=True, terminal=state.os.terminal_lock)
             if requested_s == 0.0:
                 break
-        terminal_reason = (f"terminal survival: {state.os.terminal_reason}"
-                           if state.os.terminal_lock else None)
         return OrdinaryCausalAdvanceResult(
-            requested_s, advanced, remaining, tuple(committed), terminal_reason)
+            requested_s, advanced, remaining, tuple(committed),
+            (f"terminal survival: {state.os.terminal_reason}"
+             if state.os.terminal_lock else None),
+            terminal=state.os.terminal_lock)
 
     def _advance_job_timers(self, state: GameState, interval: _JobInterval, dt: float) -> None:
         """Debit G ETA and emergency exposure; effects wait for resolution."""

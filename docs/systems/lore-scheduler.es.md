@@ -13,10 +13,10 @@
 
 # Scheduler de lore, arcos y singles
 
-## Coordinación ordinaria interna TEMP-01B2D1
+## Coordinación ordinaria TEMP-01B2D1, productiva en B2E
 
 `run_lore_scheduler_tick()` conserva su contrato productivo de invocación.
-El coordinador causal ordinario interno puede invocar por separado sus partes
+El coordinador causal ordinario puede invocar por separado sus partes
 forzada y periódica: `next_non_forced_eval_t` vencido es una frontera G, y
 la evaluación forzada ocurre una sola vez al finalizar la petición exterior.
 Una subdivisión por trabajo o electricidad no añade tiradas forzadas ni

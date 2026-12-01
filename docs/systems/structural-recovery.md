@@ -6,6 +6,14 @@
 
 # Structural recovery F-DEAD-01 — 4D-3e5
 
+## TEMP-01B2E-F hibernation boundary
+
+`ensure_exploration_recovery(..., "hibernate_end")` remains an opportunity
+after a normal or nonterminal interrupted wake. It is skipped after confirmed
+terminal survival or an unresolved technical block. The call can advance
+plans, deliver gateway content, request a new search and retry radio, with
+possible RNG consumption; these ordinary effects must not follow either stop.
+
 ## TEMP-01B2D1 internal ordinary coordination
 
 The general `advance_recovery_plans()` evaluation remains one end-of-outer-

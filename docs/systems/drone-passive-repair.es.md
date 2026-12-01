@@ -87,9 +87,9 @@ persiste tras guardado/carga y durante periodos inelegibles; las oportunidades
 vencidas conservan el orden por tiempo/ID, el débito exacto de chatarra y las
 tiradas de riesgo. No cambian la cadencia ni los costes vigentes.
 
-Esto se aplica únicamente al coordinador ordinario interno. Las vías
-ordinaria histórica y física productiva conservan su orden y limitaciones;
-queda pendiente la auditoría equivalente de condiciones en el extremo de
+Tras B2E esta coordinación es productiva en reposo y tránsito local legado.
+`_tick_interval()` conserva el orden histórico solo como referencia de
+validación. Queda pendiente la auditoría equivalente de condiciones en el extremo de
 navegación física. Las pruebas dirigidas de B2D3A comparan intervalos grandes
 y subdivididos, drones concurrentes, agotamiento de chatarra, RNG y cambios
 de bahía.

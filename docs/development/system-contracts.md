@@ -5,11 +5,12 @@ index points to owning specifications; it does not replace them. **Implemented**
 means current behavior, **approved** means binding design that may remain
 unimplemented, and **proposal** needs a technical decision.
 
-- **Required; implemented for the documented physical path:** physical motion,
+- **Required; implemented on the documented paths:** physical motion,
   galactic and proper clocks, electricity, radiation, wear, job limits and
-  propulsion limits advance causally there. A failed physical atomic tick
-  leaves the prior committed state intact. Ordinary job completion still
-  has the [TEMP-01B0 limitation](../systems/ordinary-causal-advance.md). Owners:
+  propulsion limits advance causally where supported. A failed physical atomic
+  tick leaves the prior committed state intact. Ordinary job completion
+  now resolves at causal G frontiers through B2E; strict health crossings below
+  G clock resolution can still block explicitly. Owners:
   [navigation physics](../systems/nav-physics.md),
   [boundaries](../systems/nav-boundaries.md),
   [electrical time](../systems/electrical-proper-time.md),
@@ -22,12 +23,12 @@ unimplemented, and **proposal** needs a technical decision.
   docked bay drones use persisted ship-proper progress and the existing
   scrap, degradation and failure calibration. Mid-interval ordinary condition
   changes are coordinated on the internal ordinary path in B2D3A; the
-  historical ordinary and productive physical paths retain their documented
-  limits. Owner:
+  productive ordinary path uses that coordination after B2E; the physical path
+  retains its documented maintenance limit. Owner:
   [passive drone repair](../systems/drone-passive-repair.md).
 - **Implemented in TEMP-01B1B:** emergency jobs accumulate persistent hazard
   during effective execution; physical travel cuts at a forecast failure.
-  Ordinary outcome timing still has the B2 limit. Owner:
+  Ordinary outcomes now resolve at B2E causal frontiers. Owner:
   [emergency job risk](../systems/emergency-job-risk.md).
 - **Approved temporal invariant; partially implemented:** internal physical
   processes of the ship use proper time. External processes use their

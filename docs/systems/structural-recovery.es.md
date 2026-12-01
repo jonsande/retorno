@@ -6,6 +6,15 @@
 
 # Recuperación estructural F-DEAD-01 — 4D-3e5
 
+## Frontera de hibernación TEMP-01B2E-F
+
+`ensure_exploration_recovery(..., "hibernate_end")` sigue siendo una
+oportunidad tras un despertar normal o una interrupción no terminal. Se omite
+después de un terminal de supervivencia confirmado o un bloqueo técnico
+pendiente. La llamada puede avanzar planes, entregar contenido de entrada,
+solicitar una nueva búsqueda y reintentar radio, con posible consumo de RNG;
+esos efectos ordinarios no deben seguir a ninguna de las dos detenciones.
+
 ## Coordinación ordinaria interna TEMP-01B2D1
 
 La evaluación general de `advance_recovery_plans()` sigue siendo una

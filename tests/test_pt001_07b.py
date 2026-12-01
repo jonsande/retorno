@@ -65,6 +65,7 @@ def test_charge_power_soc_and_energy(net, soc, expected_kw):
     base = Engine()._compute_load_kw(state)
     assert decide_drone_charging(state, power.p_gen_kw, base).power_kw == pytest.approx(expected_kw)
     Engine().tick(state, 10)
+    power = state.ship.power  # Productive ordinary legs publish a staged power owner.
     assert state.ship.drones["D1"].battery - initial_drone == pytest.approx(
         expected_kw * 10 / 3600 / Balance.DRONE_BATTERY_KWH_PER_UNIT)
     actual_net = net - expected_kw
@@ -172,7 +173,7 @@ def test_electrical_subdivisions_do_not_repeat_other_work():
          patch.object(engine, "_update_drone_maintenance",
                       wraps=engine._update_drone_maintenance) as maintenance, \
          patch("retorno.core.engine.run_lore_scheduler_tick") as lore:
-        engine.tick(state, 40)
+        engine._tick_interval(state, 40)
     assert jobs.call_count == maintenance.call_count == lore.call_count == 1
     assert state.meta.rng_counter == rng_before
 

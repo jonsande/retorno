@@ -124,6 +124,12 @@ radio y planes existentes de recuperación de exploración. La predicción inter
 `step()`, avance automático, espera DEBUG e hibernación de CLI y Textual. No
 divide viajes largos en segundos fijos.
 
+TEMP-01B2E conserva el selector y el integrador físicos. Si una petición fija
+tiene tiempo pendiente tras una llegada física confirmada, `GameLoop` pasa ese
+resto al coordinador causal ordinario. La petición hasta llegada sigue
+deteniéndose allí. Los bloqueos causales físicos conservan el contrato
+existente de excepción con avance parcial.
+
 Los candidatos incluyen fin de fase, batería llena o vacía, cruces de carga y
 calidad, regulación y alertas eléctricas, límites radiológicos y de casco,
 umbrales de salud, finalización de trabajos y evaluación narrativa. La

@@ -1,14 +1,77 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2A–B2D3B implemented on the internal path; productive activation
-pending B2E**.
+Status: **B2E productive activation implemented; B2V validation pending**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
 [approved domain policy](temporal-domain-policy.md) is not yet implemented.
+The B1C–B2D sections below retain their milestone-time wording as historical
+evidence; the B2E contract immediately below describes the productive path.
 
-## Reproducible baseline
+## B2E productive contract
+
+`Engine.tick()` now uses `_advance_ordinary_causal_interval()` for rest and
+legacy local transit. Physical transit keeps its physical integrator.
+`GameLoop.advance_interval()` passes arrival, wake predicates and single-step
+requests to the ordinary coordinator, so each confirmed frontier can stop a
+long request. `step()` and `step_many()` retain their event-list interfaces;
+`advance_interval()` records confirmed local G duration in `clock.last_dt`;
+`step()` preserves it instead of recomputing it from absolute clock dates.
+
+`OrdinaryCausalAdvanceResult` carries requested, confirmed and pending local G
+durations, confirmed events, `interrupted`, `terminal`, and the internal
+`blocked_reason`. Terminal survival is explicitly distinguished from a
+technical block even though the legacy internal reason string is retained for
+B2D tests. Direct `Engine.tick()` raises `OrdinaryAdvanceStopped` with the
+result after a partial technical or terminal stop. `GameLoop` raises
+`NavigationAdvanceBlocked` with confirmed elapsed time and events; its public
+message is generic for ordinary technical blocks and its internal diagnostic
+is separate. A confirmed terminal exactly at the horizon returns normally.
+Neither path retries a failed leg through `_tick_interval()`.
+
+Each ordinary request keeps one opportunity ledger for lore, radio and
+recovery across its causal legs. CLI and Textual receive the confirmed event
+batch once. Automatic time still uses bounded monotonic debt recovery;
+terminal stops pause it without manufacturing a technical warning. Hibernation
+tests every ordinary frontier for an authorized wake, distinguishes a terminal
+wake from a technical stop, and retains its worker-thread and debug-progress
+policy. The opening tick queues its confirmed events once for CLI/Textual,
+including a terminal exactly at its horizon. Hibernation-end exploration
+recovery runs for ordinary and nonterminal interrupted wakes, but does not
+run after a confirmed terminal or unresolved technical block: that call can
+advance structural plans, deliver content, retry radio and use RNG. A physical
+arrival can be followed by ordinary time in the same fixed
+request. `_tick_interval()` remains only as a historical validation reference;
+`_process_jobs()` and the old outer phases are outside the productive ordinary
+route. Current G bases for jobs and life-support grace are unchanged.
+
+Directed validation: the five rows of `temporal_ordinary_probe.py` now agree
+between 1×10 s and 10×1 s through `Engine.tick()`. A seed-1810 new game
+completed 1,000,000 requested G seconds through `GameLoop.advance_interval()`
+without a causal block. At an advanced G clock, a system starting exactly on
+a strict health threshold can still require a crossing smaller than one
+representable G step; the selector reports an explicit resolution block
+without debiting time. Resolving this reproducible numerical block is a
+priority B2V issue before PLAYTEST-002; the separate physical maintenance
+audit also remains for B2V.
+
+The short reproducible comparison is `tests/temporal_b2e_measure.py` (median
+of three private clones except one long-game sample). Historical versus causal
+wall time here was 213/135 ms for a quiet 1 s tick, 211/133 ms for an active
+1 s job, 205/157 ms for a 10 s active-plus-queued request, 213/139 ms with a
+docked drone, 210/134 ms with a deployed drone, 206/131 ms for a quiet 1,000 s
+request, and 208/297 ms for a new-game 1,000,000 s request. For the quiet 1 s
+causal sample, selection/integration/cloning/commit cost
+0.87/0.53/1.83/0.16 ms; for the long new-game sample it cost
+44.42/25.59/32.43/3.11 ms. Integration measures the causal duration stage;
+cloning covers all pickle round trips. Most cold short-tick cost lies in the
+other candidate work: a directed profile attributed 261 of 312 instrumented
+ms to the existing lore scheduler and 216 ms to its forced-piece evaluation.
+No real player save was available in this checkout, and no separate fast path
+was added.
+
+## Historical reproducible baseline
 
 Run the synthetic [probe](../../tests/temporal_ordinary_probe.py) from the
 repository root:
@@ -21,7 +84,7 @@ It creates disposable sandbox states with seed 1810, zero system base loads,
 zero wear, no lore deadline, a 50 kWh battery and a `CARGO_AUDIT` job. Each
 scenario compares one `Engine.tick(10)` with ten `Engine.tick(1)` calls. The
 job is synthetic and is not an admission-rule test. The output is JSON;
-the following values were observed in this checkout:
+the following values were observed before B2E:
 
 | Scenario | 1×10 s | 10×1 s | Consequence |
 | --- | --- | --- | --- |
@@ -32,13 +95,14 @@ the following values were observed in this checkout:
 | Docked D1, integrity 0, 100 scrap | Integrity 0.05; scrap 99 | Integrity 0.50; scrap 90 | Passive repair charges and repairs once per `_update_drone_maintenance` call, not per elapsed time. |
 
 These were 01B0 baseline defects, not expected assertions for the future scheduler.
-The passive-repair row is fixed by B1A; the other four remain open.
+The passive-repair row was fixed by B1A; B2E's productive probe now closes
+the other four.
 The probe is deliberately outside automatic pytest collection. It records
 event order, ETAs, energy, scrap and integrity so a later phase can compare
 against the corrected behavior without adding a failing test to the general
 suite. No general suite or benchmark was run for 01B0.
 
-## Current execution and reusable phases
+## B1C historical execution and reusable phases
 
 [`Engine.tick`](../../src/retorno/core/engine.py) sends physical travel to a
 staged transaction, but ordinary travel/rest to `_tick_interval` on the live

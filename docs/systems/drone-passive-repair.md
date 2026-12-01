@@ -83,8 +83,8 @@ only to later legs. Fractional P progress persists across save/load and
 ineligible intervals; due opportunities retain time/ID ordering, exact scrap
 debits and risk draws. The established cadence and costs are unchanged.
 
-This applies only to the internal ordinary coordinator. The historical
-ordinary and productive physical paths retain their existing ordering and
-limitations; physical navigation's equivalent endpoint condition audit is
-still pending. Directed B2D3A tests compare large and split intervals,
+After B2E this coordination is productive for ordinary rest and legacy local
+transit. `_tick_interval()` retains its historical ordering only as a
+validation reference. Physical navigation's equivalent endpoint condition
+audit is still pending. Directed B2D3A tests compare large and split intervals,
 concurrent drones, scrap exhaustion, RNG and bay transitions.

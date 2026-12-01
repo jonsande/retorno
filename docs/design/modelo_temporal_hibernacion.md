@@ -13,6 +13,18 @@
 
 # RETORNO — Modelo temporal, hibernación y edad biológica
 
+> **TEMP-01B2E — avance ordinario productivo / productive ordinary advance:**
+> La hibernación usa ahora el coordinador causal ordinario en reposo y tránsito
+> local legado. Comprueba despertares en cada frontera confirmada, conserva
+> eventos y tiempo parciales ante un bloqueo, diferencia terminal de fallo
+> técnico y mantiene el avance fuera del hilo Textual. La deuda automática
+> monotónica y la ocultación de progreso fuera de debug no cambian. / Hibernation
+> now uses the ordinary causal coordinator at rest and in legacy local transit.
+> It checks wakes at each confirmed frontier, retains partial events and time
+> after a block, distinguishes terminal survival from a technical fault, and
+> keeps advancement off the Textual UI thread. Monotonic automatic debt and
+> progress concealment outside debug remain in force.
+
 > **Selección de velocidad implementada / implemented speed selection:**
 > `engines speed` selecciona max o un escalón persistente de 0.1c a 0.8c para
 > futuras salidas, con coste de cápsulas dependiente de esa velocidad. Conserva

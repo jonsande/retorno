@@ -16,10 +16,13 @@ from retorno.model.events import Event, EventType, Severity, SourceRef
 class NavigationAdvanceBlocked(RuntimeError):
     """A supported public advance stopped at a causal boundary without losing time."""
 
-    def __init__(self, reason: str, elapsed_s: float, events: list[Event]) -> None:
+    def __init__(self, reason: str, elapsed_s: float, events: list[Event], *,
+                 terminal: bool = False, diagnostic: str | None = None) -> None:
         super().__init__(reason)
         self.elapsed_s = elapsed_s
         self.events = events
+        self.terminal = terminal
+        self.diagnostic = diagnostic
 
 
 class GameLoop:
@@ -102,11 +105,9 @@ class GameLoop:
             return self.engine.apply_action(self.state, action)
 
     def step(self, dt: float) -> list[Event]:
-        events = self.advance_interval(dt)
-        with self._lock:
-            if dt > 0:
-                self.state.clock.last_dt = dt
-        return events
+        if threading.get_ident() != self._auto_thread_id:
+            self.stop()
+        return self.advance_interval(dt)
 
     def _reached_endpoint_with_arithmetic_tail(self, requested_end: float,
                                                 tail_s: float) -> bool:
@@ -138,26 +139,44 @@ class GameLoop:
     def step_initial(self) -> bool:
         """Attempt the opening tick; keep a loadable session at a known causal limit."""
         try:
-            self.step(self.tick_s)
+            events = self.step(self.tick_s)
         except NavigationAdvanceBlocked as exc:
-            self._pause_auto_after_error(
-                "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s)
+            if exc.terminal:
+                self._stop_auto_after_terminal(exc.events)
+            else:
+                self._pause_auto_after_error(
+                    "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s)
             return False
+        with self._lock:
+            terminal = self.state.os.terminal_lock
+        if terminal:
+            self._stop_auto_after_terminal(events)
+            return False
+        with self._lock:
+            self._events_auto.extend(events)
         return True
 
     def step_many(self, total_s: float, dt: float = 1.0) -> list[Event]:
+        if not math.isfinite(dt) or dt <= 0:
+            raise ValueError("step duration must be positive and finite")
         events: list[Event] = []
         remaining = total_s
         while remaining > 0:
             step_dt = dt if remaining >= dt else remaining
-            events.extend(self.step(step_dt))
+            try:
+                events.extend(self.step(step_dt))
+            except NavigationAdvanceBlocked as exc:
+                raise NavigationAdvanceBlocked(
+                    str(exc), total_s - remaining + exc.elapsed_s,
+                    events + exc.events, terminal=exc.terminal,
+                    diagnostic=exc.diagnostic) from exc
             remaining -= step_dt
         return events
 
     def advance_interval(self, total_s: float, *, stop_at_arrival: bool = False,
                          stop_when: Callable[[GameState, list[Event]], bool] | None = None,
                          single_causal_step: bool = False) -> list[Event]:
-        """Advance at known physical phase ends; leave direct Engine.tick atomic.
+        """Advance physical phases and ordinary causal frontiers.
 
         A fixed wait continues with ordinary rest time after a physical stop.
         An until-arrival wait stops there. Unsupported causal cuts report the
@@ -205,15 +224,41 @@ class GameLoop:
                         break
                     raise NavigationAdvanceBlocked(
                         "Physical phase cannot advance at clock resolution", elapsed, events)
-                if physical is None and stop_at_arrival and self.state.ship.in_transit:
-                    step = min(step, max(0.0, self.state.ship.arrival_t - self.state.clock.t))
                 try:
                     if physical is not None:
                         step = self.engine.next_physical_step(self.state, step)
+                    elif (stop_at_arrival and not isinstance(self.engine, Engine)
+                          and self.state.ship.in_transit):
+                        # Compatibility for injected test engines without the
+                        # ordinary coordinator; production Engine selects it.
+                        step = min(step, max(0.0, self.state.ship.arrival_t - self.state.clock.t))
                     if step <= 0:
                         raise NavigationAdvanceBlocked("Physical phase cannot advance at clock resolution", elapsed, events)
+                    if physical is None and isinstance(self.engine, Engine):
+                        result = self.engine._advance_ordinary_causal_interval(
+                            self.state, step, stop_when=stop_when,
+                            stop_at_arrival=stop_at_arrival,
+                            single_causal_step=single_causal_step)
+                        batch = list(result.events)
+                        events.extend(batch)
+                        if not snapped_to_endpoint:
+                            remaining_s = max(0.0, remaining_s - result.advanced_s)
+                        elapsed += result.advanced_s
+                        self.state.clock.last_dt = elapsed
+                        if ((result.terminal and result.remaining_s > 0)
+                                or (not result.terminal and result.blocked_reason is not None)):
+                            raise NavigationAdvanceBlocked(
+                                ("Survival has ended" if result.terminal else
+                                 "Ordinary time advance stopped at a causal boundary"),
+                                elapsed, events, terminal=result.terminal,
+                                diagnostic=result.blocked_reason)
+                        # The coordinator has already tested each committed
+                        # frontier, including any intermediate arrival.
+                        break
                     batch = self.engine.tick(self.state, step)
                 except RuntimeError as exc:
+                    if isinstance(exc, NavigationAdvanceBlocked):
+                        raise
                     if physical is None or str(exc) not in self.engine._EXPECTED_PHYSICAL_LIMIT_REASONS:
                         raise
                     raise NavigationAdvanceBlocked(str(exc), elapsed, events) from exc
@@ -221,6 +266,7 @@ class GameLoop:
                 if not snapped_to_endpoint:
                     remaining_s = max(0.0, remaining_s - step)
                 elapsed = self.state.clock.t - start_t
+                self.state.clock.last_dt = elapsed
                 arrived = ((physical is not None and self.state.ship.physical_transit is None)
                            or (stop_at_arrival and not self.state.ship.in_transit
                                and physical is None))
@@ -286,6 +332,13 @@ class GameLoop:
             self._stop.set()
         self._set_auto_debt(0.0)
 
+    def _stop_auto_after_terminal(self, events: list[Event]) -> None:
+        with self._lock:
+            self._events_auto.extend(events)
+            self._auto_tick_enabled = False
+            self._stop.set()
+        self._set_auto_debt(0.0)
+
     def _run(self) -> None:
         self._auto_thread_id = threading.get_ident()
         last = time.monotonic()
@@ -308,8 +361,11 @@ class GameLoop:
                     try:
                         events = self.advance_interval(self.tick_s)
                     except NavigationAdvanceBlocked as exc:
-                        self._pause_auto_after_error(
-                            "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s)
+                        if exc.terminal:
+                            self._stop_auto_after_terminal(exc.events)
+                        else:
+                            self._pause_auto_after_error(
+                                "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s)
                         return
                     except Exception as exc:
                         self._pause_auto_after_error(
@@ -318,6 +374,10 @@ class GameLoop:
                     with self._lock:
                         committed = self.state.clock.t - before_t
                         self._events_auto.extend(events)
+                        terminal = self.state.os.terminal_lock
+                    if terminal:
+                        self._stop_auto_after_terminal([])
+                        return
                     if committed <= 0:
                         self._pause_auto_after_error(
                             "physical_advance_blocked",

@@ -47,10 +47,11 @@ timestamp records history and does not set the duration domain of its cause.
    cumulative: `P(failure,t) = 1 − (1 − p)^t`, with a persistent random
    threshold; see the [risk specification](emergency-job-risk.md). Productive
    job exposure remains provisionally G pending domain migration.
-10. **Exact arrival/job tie — approved, pending B2.** Resolve arrival before
-    the simultaneous job, then revalidate the job against the arrived state.
+10. **Exact arrival/job tie — implemented for ordinary B2E.** Resolve arrival
+    before the simultaneous job, then revalidate it against the arrived state.
 
-Apart from B1A's passive repair and B1B's emergency risk, these decisions have not changed the
+Apart from B1A's passive repair, B1B's emergency risk and B2E's ordinary
+arrival/job ordering, the other domain decisions have not changed the
 simulation. They do not authorize TEMP-01C/D/E/F. Current-version save
 fidelity remains required whenever a phase introduces persistent progress or
 clocks.

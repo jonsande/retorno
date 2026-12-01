@@ -2161,6 +2161,9 @@ def clock_readouts(state, *, compact: bool = False) -> list[str]:
 
 
 def physical_boundary_reason(locale: str, detail: str) -> str:
+    if detail == "Survival has ended":
+        return ("Survival has ended" if locale != "es" else
+                "La supervivencia ha terminado")
     if "critical survival transitions" in detail:
         return ("Critical ship systems are offline during physical transit; time advance is paused."
                 if locale != "es" else
@@ -7090,6 +7093,11 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
                 } else f"causal_boundary:{exc}")
                 with loop.with_lock() as locked_state:
                     wake_t = locked_state.clock.t
+                    if exc.terminal:
+                        reason = locked_state.os.terminal_reason
+                        wake_reason = (f"terminal:{reason}" if reason in {
+                            "life_support_offline", "life_support_critical",
+                            "core_os_offline"} else "terminal:survival")
                 break
             step_events.extend([("step", e) for e in ev])
             with loop.with_lock() as locked_state:
@@ -7153,7 +7161,8 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
     events_to_render.extend(filtered)
     recovery_events: list[Event] = []
     with loop.with_lock() as locked_state:
-        recovery_events = ensure_exploration_recovery(locked_state, "hibernate_end")
+        if not (terminal or unresolved):
+            recovery_events = ensure_exploration_recovery(locked_state, "hibernate_end")
     return HibernateRunResult(
         actual_years=actual_years,
         start_soc=start_soc,
@@ -7192,6 +7201,11 @@ def _render_hibernate_result(loop, result: HibernateRunResult) -> None:
                         msg = {
                             "en": "Hibernation interrupted: core_os went offline",
                             "es": "Hibernación interrumpida: core_os pasó a offline",
+                        }
+                    else:
+                        msg = {
+                            "en": "Hibernation interrupted: survival is no longer viable",
+                            "es": "Hibernación interrumpida: la supervivencia ya no es viable",
                         }
                 elif result.wake_reason.startswith("critical_system:"):
                     _, system_id, to_state = result.wake_reason.split(":", 2)

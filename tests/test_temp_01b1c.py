@@ -61,7 +61,8 @@ def test_ordinary_extraction_preserves_legacy_result_and_call_counts(monkeypatch
 
     before_rng = state.meta.rng_counter
     before_scrap = state.ship.cargo_scrap
-    events = engine.tick(state, 10.0)
+    # B2E keeps the historical orchestrator for reference validation.
+    events = engine._tick_interval(state, 10.0)
     timeline = [(event.type, event.t, event.data.get("job_key")) for event in events]
     expected = ([(EventType.ARRIVED, 10.0, None)] if arriving else []) + [
         (EventType.JOB_COMPLETED, 10.0, "J1")]
@@ -112,7 +113,7 @@ def test_ordinary_repair_and_emergency_risk_survive_phase_extraction():
     work.emergency_hazard_threshold = rate * 2.0
     baseline = deepcopy(state)
 
-    events = Engine().tick(state, 3.0)
+    events = Engine()._tick_interval(state, 3.0)
     assert work.status == JobStatus.FAILED
     assert work.eta_s == pytest.approx(3.0)
     assert work.emergency_hazard_accumulated == pytest.approx(rate * 2)

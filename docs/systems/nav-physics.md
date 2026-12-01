@@ -116,6 +116,12 @@ productive `Engine.tick()`. `GameLoop.advance_interval()` is shared by
 `step()`, automatic advance, DEBUG wait, and CLI/Textual hibernation. Long
 voyages are not divided into fixed one second ticks.
 
+TEMP-01B2E keeps the physical selector and integrator unchanged. If a fixed
+request has time remaining after a confirmed physical arrival, `GameLoop`
+passes that remainder to the ordinary causal coordinator. An until-arrival
+request still stops at the arrival. Physical causal blocks retain their
+existing partial-progress exception contract.
+
 Candidates include phase ends, full or empty battery, charge and quality
 crossings, electrical regulation and alerts, radiation and hull limits,
 system health thresholds, job completion, and narrative evaluation.
