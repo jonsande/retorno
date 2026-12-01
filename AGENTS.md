@@ -20,3 +20,5 @@ Keep interventions small. Preserve unrelated changes and original saves.
 Do not commit, push or merge without authorization. Stop and report a problem
 that exceeds the authorized scope. Do not rerun still-valid tests. Keep normal
 UI diegetic and internal diagnostics behind debug mode.
+
+Prioritize gameplay depth and world coherence over simulation complexity and mathematical precision. Prefer the simplest model that preserves meaningful gameplay consequences. Consider justified abstractions and approximations before expanding the simulation architecture. Follow the design principles in `docs/development/working-rules.md`.

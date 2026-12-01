@@ -32,6 +32,45 @@ Versión inglesa: [working-rules.md](working-rules.md). Desarrolla
 - Verificar rutas afectadas y enlaces. Todo documento nuevo o modificado debe
   tener versión EN/ES con paridad semántica, que se verificará al entregar.
 
+## Principios de diseño: coherencia y simplicidad de la simulación
+
+Retorno es un videojuego de ciencia ficción, no un simulador científico. La simulación está al servicio de la experiencia de juego, la inmersión, la exploración y la capacidad del jugador para tomar decisiones significativas.
+
+Un juego de rol tradicional puede ofrecer un universo tremendamente coherente mediante reglas muy sencillas. No necesita calcular exhaustivamente todos los procesos físicos que ocurren en él. Lo que necesita es que sus reglas sean suficientemente consistentes, que las decisiones tengan consecuencias inteligibles y que el mundo no se comporte de una manera arbitraria o contradictoria.
+
+La coherencia del universo simulado no debe confundirse con la exhaustividad ni con la exactitud matemática de su simulación.
+
+**Criterios de diseño e implementación**
+
+- Simular con detalle aquello cuyo detalle enriquece el juego, y abstraer aquello cuyo detalle no aporta nada al jugador.
+- Preferir el modelo más sencillo que preserve las consecuencias jugables relevantes y la coherencia del universo.
+- Admitir aproximaciones, discretizaciones, modelos probabilísticos, heurísticas y resoluciones simplificadas cuando sean suficientes para representar adecuadamente un fenómeno.
+- Ajustar la precisión numérica y temporal a las necesidades efectivas de las mecánicas.
+- Valorar el coste de desarrollo, mantenimiento, validación y ejecución de cada solución en relación con su aportación al videojuego.
+- Ante un problema técnico complejo, considerar primero si puede resolverse mediante una simplificación legítima de las reglas antes de ampliar la arquitectura de la simulación.
+
+**Evaluación de la complejidad**
+
+Antes de proponer una modificación arquitectónica importante, responder a las siguientes preguntas:
+
+1. ¿Qué problema experimentaría realmente el jugador si no realizásemos este cambio?
+2. ¿Podemos resolverlo mediante una regla o abstracción más sencilla?
+3. ¿La mejora jugable justifica el coste técnico de la solución?
+
+Puede utilizarse como referencia el modo en que un buen director de una partida de rol resolvería un fenómeno: qué información necesita conservar, qué consecuencias debe representar y qué detalles puede ignorar sin perjudicar la coherencia del mundo.
+
+**Límites de las simplificaciones**
+
+Las simplificaciones no deben introducir contradicciones relevantes, comportamientos arbitrarios, posibilidades de explotación, pérdidas injustificadas de recursos ni inconsistencias significativas entre distintas modalidades de avance temporal.
+
+Deben preservarse la persistencia, la coherencia del universo, los límites del conocimiento del jugador y las consecuencias relevantes de sus decisiones.
+
+Cuando una simplificación modifique un contrato de simulación previamente aprobado, deberá justificarse, documentarse y someterse a la aprobación del responsable del diseño.
+
+La complejidad de una implementación no constituye por sí misma una virtud. El criterio de éxito es la calidad del videojuego resultante.
+
+Retorno debe aspirar a ser un videojuego profundo, no necesariamente un videojuego complicado de programar.
+
 ## Juego y presentación
 
 - Preservar continuidad física y causal, recursos finitos y recibos de

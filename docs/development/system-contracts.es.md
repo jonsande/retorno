@@ -5,6 +5,20 @@ a las especificaciones propietarias, sin sustituirlas. **Implementado** es el
 comportamiento actual; **aprobado** vincula el diseño aunque falte código;
 **propuesta** necesita una decisión técnica.
 
+## Interpretación de los contratos de simulación
+
+La coherencia física y causal exigida por estos contratos no implica una precisión matemática ilimitada ni una simulación exhaustiva de todos los fenómenos.
+
+Los contratos pueden establecer aproximaciones, abstracciones, discretizaciones y modelos probabilísticos explícitos cuando sean suficientes para preservar la coherencia del universo y las consecuencias jugables relevantes.
+
+Las garantías deben evaluarse conforme a la resolución y las reglas de simulación aprobadas, no conforme a una exigencia de exactitud matemática absoluta.
+
+Este principio no autoriza a debilitar unilateralmente los contratos existentes. Las modificaciones de sus garantías requieren una justificación y una decisión de diseño aprobada.
+
+Véanse los principios de diseño de [working-rules.es.md](working-rules.es.md).
+
+## Contratos e invariantes
+
 - **Exigido; implementado en las vías documentadas:** movimiento físico,
   relojes galáctico y propio, electricidad, radiación, desgaste, límites de
   trabajos y propulsión avanzan causalmente donde existe soporte. Un tick físico atómico

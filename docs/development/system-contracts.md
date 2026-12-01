@@ -5,6 +5,20 @@ index points to owning specifications; it does not replace them. **Implemented**
 means current behavior, **approved** means binding design that may remain
 unimplemented, and **proposal** needs a technical decision.
 
+## Interpretation of simulation contracts
+
+The physical and causal coherence required by these contracts does not imply unlimited mathematical precision or an exhaustive simulation of every phenomenon.
+
+Contracts may define explicit approximations, abstractions, discretizations and probabilistic models when they suffice to preserve the coherence of the universe and relevant gameplay consequences.
+
+Guarantees must be evaluated according to the approved simulation resolution and rules, not a requirement for absolute mathematical exactness.
+
+This principle does not authorize unilateral weakening of existing contracts. Changes to their guarantees require justification and an approved design decision.
+
+See the design principles in [working-rules.md](working-rules.md).
+
+## Contracts and invariants
+
 - **Required; implemented on the documented paths:** physical motion,
   galactic and proper clocks, electricity, radiation, wear, job limits and
   propulsion limits advance causally where supported. A failed physical atomic

@@ -31,6 +31,45 @@ Spanish counterpart: [working-rules.es.md](working-rules.es.md). This expands
 - Verify affected paths and links. Every new or modified document must have
   EN/ES versions with semantic parity, checked before handoff.
 
+## Design principles: coherence and simplicity of the simulation
+
+Retorno is a science fiction video game, not a scientific simulator. The simulation serves the gameplay experience, immersion, exploration and the player's ability to make meaningful decisions.
+
+A traditional role-playing game can offer a remarkably coherent universe through very simple rules. It does not need to calculate exhaustively every physical process within it. Its rules need to be sufficiently consistent, decisions need to have intelligible consequences, and the world must not behave arbitrarily or contradictorily.
+
+The coherence of the simulated universe must not be confused with the exhaustiveness or mathematical exactness of its simulation.
+
+**Design and implementation criteria**
+
+- Simulate in detail what enriches the game, and abstract details that add nothing for the player.
+- Prefer the simplest model that preserves relevant gameplay consequences and the coherence of the universe.
+- Allow approximations, discretizations, probabilistic models, heuristics and simplified resolutions when they represent a phenomenon adequately.
+- Match numerical and temporal precision to the actual needs of the game mechanics.
+- Weigh the development, maintenance, validation and execution cost of each solution against its contribution to the game.
+- Before expanding the simulation architecture to solve a complex technical problem, consider whether a legitimate simplification of the rules can resolve it.
+
+**Evaluating complexity**
+
+Before proposing a major architectural change, answer these questions:
+
+1. What problem would the player actually experience if we did not make this change?
+2. Can we resolve it with a simpler rule or abstraction?
+3. Does the gameplay improvement justify the technical cost of the solution?
+
+The way a good game master would resolve a phenomenon can serve as a reference: what information must be retained, which consequences must be represented, and which details can be ignored without harming the world's coherence.
+
+**Limits of simplification**
+
+Simplifications must not introduce relevant contradictions, arbitrary behavior, opportunities for exploitation, unjustified resource losses or significant inconsistencies between different modes of time advancement.
+
+They must preserve persistence, the coherence of the universe, the limits of player knowledge and the relevant consequences of player decisions.
+
+When a simplification changes a previously approved simulation contract, it must be justified, documented and submitted for approval by the person responsible for the design.
+
+Implementation complexity is not a virtue in itself. Success is measured by the quality of the resulting video game.
+
+Retorno should aspire to be a deep video game, not necessarily a game that is complicated to program.
+
 ## Game and presentation
 
 - Preserve physical and causal continuity, finite resources and fuel receipts,
