@@ -1,10 +1,8 @@
 # TEMP-01B0 — Design for ordinary causal advancement
 
 Spanish counterpart: [ordinary-causal-advance.es.md](ordinary-causal-advance.es.md).
-Status: **B2A selector, B2B disposable-candidate leg, B2C transactional
-coordinator, B2D1 narrative/radio/recovery opportunities and the B2D2
-survival-grace unit implemented on the internal path; remaining B2D2/D3 and
-productive activation pending**.
+Status: **B2A–B2D3B implemented on the internal path; productive activation
+pending B2E**.
 The baseline table below records 01B0 observations before B1A. This design
 addresses the [TEMP-01B blocker](temporal-bases-audit.md)
 before the shared G/P job scheduler can be introduced. The separately
@@ -722,6 +720,59 @@ rollback and terminal survival. The full seed-1810 internal request remains
 successful. The historical ordinary path and productive physical navigation
 are unchanged. Alert ageing and its ordinary thresholds remain B2D3B;
 broader activation and migration work remains B2E and later TEMP-01 phases.
+
+### B2D3B: alert age and effective alert frontiers
+
+The internal ordinary candidate refreshes alerts after zero-time work and
+regulation, credits each positive leg's G duration to alerts active and
+unacknowledged throughout that leg, then refreshes after endpoint arrival,
+jobs, electrical regulation and survival. Age is stored as a float in the
+current-version save. A newly active alert receives no preceding time; a
+cleared alert keeps all preceding active time. Acknowledgement pauses credit,
+and reactivation creates a fresh unacknowledged alert under the existing
+severity rule. Public `alerts`/`alert explain` still display whole seconds;
+event and first/last-seen dates retain their integer G chronology. The
+historical and physical timer helper now retains fractional time as well,
+without changing their ordering or navigation behavior.
+
+The ordinary selector cuts at the existing absolute G bus-instability time
+when distribution is damaged or critical. It also selects effective SoC
+10%/25% and quality 0.25/0.70 alert comparisons, alongside existing
+electrical limits. Docked decontamination selects the first dose below an
+inclusive level threshold. Ship environmental and internal descending levels
+use a local effective-classification cut; shared physical radiation forecasts
+are unchanged. Endpoint work and arrival are settled before publishing
+ordinary alerts, so a condition lasting zero time at a job tie emits no
+transient notice. All selected cuts remain transactional; discarded candidate
+ages and notices are rolled back. Core shutdown retains the preceding age
+while suppressing later discrete effects.
+### B2D3B-F: transactional completion of an arithmetic tail
+
+If local subtraction leaves at most one G ULP and the absolute clock reaches
+the requested endpoint, the candidate probes the residual interval after
+endpoint effects. It closes the request only if no causal frontier remains in
+that tail. A scheduled narrative evaluation already due at the rounded
+endpoint is settled once before the probe. The candidate then runs forced
+narrative, general recovery and general radio opportunities in its own
+transaction and marks the arithmetic closure. The coordinator accepts only
+that mark; it does not infer completion from the clock alone. A real pending
+frontier or technical block retains the residue, and terminal survival skips
+final ordinary opportunities. No extra duration, ETA, risk, energy, wear or
+alert age is credited for arithmetic closure. Exact completion keeps the
+existing final-opportunity order.
+
+The remaining explicit blocks are classified for B2E as follows. The
+uncoordinated candidate's narrative/radio/recovery outer-call gates need no
+new mechanism in the coordinated interval, but productive activation must
+route through that coordinator and verify its event order and throughput.
+Deferred radiological isolation, unrepresentable G/P cuts, inconsistent
+forecasts, nonprogressing zero cuts and unmatched state changes are defensive
+numerical or invariant blocks; they must remain visible, not be removed to
+force a probe through. G/P job-domain conversion belongs to TEMP-01B3;
+onboard work, drone timing, survival/records and external/narrative migrations
+belong to TEMP-01C/D/E/F. Physical-navigation maintenance and survival
+audits remain separate. B2E still needs productive routing, focused real-state
+integration and performance validation before B2V.
 
 ### B2D3A-F: disabled operators and effective integrity
 

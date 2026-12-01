@@ -14,10 +14,12 @@ from dataclasses import dataclass, field
 from retorno.core.temporal import SPEED_OF_LIGHT_KM_S, biological_time_interval, proper_time_interval
 from retorno.core.nav_boundaries import (TemporalLimit, ordinary_wear_rate,
                                          acceleration_available, braking_available)
-from retorno.core.nav_coordinator import (BoundarySelection, select_next_boundary,
+from retorno.core.nav_coordinator import (BoundarySelection, TemporalResolutionError,
+                                         select_next_boundary,
                                          select_duration_boundary)
 from retorno.core.nav_electricity import (battery_energy_after, power_quality_components,
                                          capture_power_snapshot, power_limits, integrate_quality,
+                                         energy_at, quality_at, battery_rate_kwh_per_proper_s,
                                          resolve_electrical_limit,
                                          invalidation_reasons)
 from retorno.core.drone_charging import decide_drone_charging
@@ -169,6 +171,7 @@ class _OrdinaryCausalLeg:
     selection: BoundarySelection
     events: tuple[Event, ...]
     opportunities: _OrdinaryOpportunityState | None = None
+    closes_arithmetic_tail: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -5559,6 +5562,48 @@ class Engine:
         snapshot = capture_power_snapshot(
             state, self._compute_p_gen(state), self._compute_load_kw(state))
         limits.extend(power_limits(snapshot, resolved=resolved_electrical))
+        distribution = state.ship.systems.get("energy_distribution")
+        if (distribution and distribution.state in {SystemState.DAMAGED, SystemState.CRITICAL}
+                and state.clock.t < Balance.BUS_INSTABILITY_AFTER_S
+                <= state.clock.t + horizon_s):
+            limits.append(TemporalLimit(
+                "power_bus_instability", "galactic",
+                Balance.BUS_INSTABILITY_AFTER_S - state.clock.t,
+                validity="damaged_distribution_at_absolute_g_time"))
+        # Alert comparisons use strict lower bounds. Select the first
+        # representable instant on the new side, including descending cuts.
+        rate = battery_rate_kwh_per_proper_s(snapshot)
+        if rate and snapshot.capacity_kwh > 0:
+            def first_change(predicate):
+                initial = predicate(0.0)
+                if predicate(horizon_s * proper_rate) == initial:
+                    return None
+                first_clock_step = math.nextafter(state.clock.t, math.inf) - state.clock.t
+                if first_clock_step <= horizon_s and predicate(first_clock_step * proper_rate) != initial:
+                    return first_clock_step
+                lo, hi = min(first_clock_step, horizon_s), horizon_s
+                for _ in range(80):
+                    mid = lo + (hi - lo) / 2.0
+                    if mid == lo or mid == hi:
+                        break
+                    if predicate(mid * proper_rate) == initial:
+                        lo = mid
+                    else:
+                        hi = mid
+                return hi
+            for name, threshold in (("alert_soc_10", .10), ("alert_soc_25", .25)):
+                cut = first_change(lambda p, threshold=threshold:
+                                   energy_at(snapshot, p) / snapshot.capacity_kwh < threshold)
+                if cut is not None and cut > 0:
+                    limits.append(TemporalLimit(name, "galactic", cut,
+                                                validity="alert_soc_classification"))
+            for name, threshold in (("alert_quality_low", Balance.LOW_POWER_QUALITY_THRESHOLD),
+                                    ("alert_quality_critical", Balance.POWER_QUALITY_COLLAPSE_THRESHOLD)):
+                cut = first_change(lambda p, threshold=threshold:
+                                   quality_at(snapshot, p) < threshold)
+                if cut is not None and cut > 0:
+                    limits.append(TemporalLimit(name, "galactic", cut,
+                                                validity="alert_quality_classification"))
         if not state.os.god_active:
             rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
             for drone_id in sorted(state.ship.drones):
@@ -5623,10 +5668,12 @@ class Engine:
                     for threshold in (0.0, Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
                                       Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
                                       Balance.RAD_LEVEL_DRONE_DOSE_EXTREME):
-                        if 0.0 <= threshold < drone.dose_rad:
+                        target = (math.nextafter(threshold, -math.inf)
+                                  if threshold > 0 else threshold)
+                        if 0.0 <= target < drone.dose_rad:
                             limits.append(TemporalLimit(
                                 f"drone_decon:{drone_id}", "galactic",
-                                (drone.dose_rad - threshold) / decon_rate,
+                                (drone.dose_rad - target) / decon_rate,
                                 validity="bay_decontamination"))
                 continue
             if not state.os.god_active and drone.shield_factor > 0.0 and dose_over_leg > 0.0:
@@ -5692,6 +5739,48 @@ class Engine:
         # already sampled here; only positive changes require a duration cut.
         limits.extend(limit for limit in radiological
                       if limit.time_s is None or limit.time_s > 0.0)
+        # A descending equality still belongs to the upper level. The shared
+        # radiation limits also serve physical travel; select the effective
+        # alert change locally without changing those physical boundaries.
+        def first_radiation_level_change(level_at):
+            initial = level_at(0.0)
+            rank = {"low": 0, "elevated": 1, "high": 2, "extreme": 3}
+            if rank[level_at(duration)] >= rank[initial]:
+                return None
+            first_clock_step = math.nextafter(state.clock.t, math.inf) - state.clock.t
+            if first_clock_step > duration:
+                raise OrdinaryCausalBlocked("radiation level change is below galactic clock resolution")
+            if level_at(first_clock_step) != initial:
+                return first_clock_step
+            lo, hi = first_clock_step, duration
+            for _ in range(80):
+                mid = lo + (hi - lo) / 2.0
+                if mid == lo or mid == hi:
+                    break
+                if level_at(mid) == initial:
+                    lo = mid
+                else:
+                    hi = mid
+            return hi
+        env_level_at = lambda t: self._env_radiation_level(
+            profile.ambient_at(sample_segment(segment, t).distance_m))
+        env_change = first_radiation_level_change(env_level_at)
+        if env_change is not None and env_change > 0.0:
+            limits.append(TemporalLimit("alert_ambient_level", "galactic", env_change,
+                                        validity="effective_ambient_level"))
+        def internal_level_at(t):
+            exposure = integrate_segment_radiation(
+                profile, segment, 0.0, t, state.ship.hull_integrity,
+                in_transit=state.ship.in_transit,
+                hibernating=state.ship.is_hibernating,
+                god_active=state.os.god_active)
+            env = profile.ambient_at(sample_segment(segment, t).distance_m)
+            return self._internal_radiation_level(
+                internal_radiation_rate(env, exposure.hull_end))
+        internal_change = first_radiation_level_change(internal_level_at)
+        if internal_change is not None and internal_change > 0.0:
+            limits.append(TemporalLimit("alert_internal_level", "galactic", internal_change,
+                                        validity="effective_internal_level"))
         sustained = (snapshot.brownout and snapshot.brownout_sustained_s
                      >= Balance.BROWNOUT_SUSTAINED_AFTER_S)
         for key, system in state.ship.systems.items():
@@ -5855,6 +5944,9 @@ class Engine:
             state.ship.power.p_gen_kw = self._compute_p_gen(state)
             events.extend(self._integrate_power_interval(
                 state, 0.0, causal_regulation=True))
+            events.extend(self._update_alerts(
+                state, state.ship.power.p_load_kw, state.ship.power.p_gen_kw,
+                state.ship.power.power_quality))
             systems_after = tuple((key, system.state, system.forced_offline)
                                   for key, system in state.ship.systems.items())
             if systems_before != systems_after:
@@ -5900,6 +5992,7 @@ class Engine:
     def _advance_ordinary_causal_candidate(
         self, state: GameState, horizon_s: float, *,
         opportunities: _OrdinaryOpportunityState | None = None,
+        requested_endpoint: float | None = None,
     ) -> _OrdinaryCausalLeg:
         """Integrate one B2B leg on a caller-owned, disposable candidate.
 
@@ -5989,11 +6082,6 @@ class Engine:
             lore_at = state.world.lore_placements.next_non_forced_eval_t
             if Balance.LORE_SCHEDULER_ENABLED and lore_at <= selection.at_galactic_s:
                 raise OrdinaryCausalBlocked("scheduled narrative opportunity needs an outer cut")
-        distribution = state.ship.systems.get("energy_distribution")
-        if (distribution is not None
-                and distribution.state in {SystemState.DAMAGED, SystemState.CRITICAL}
-                and state.clock.t < Balance.BUS_INSTABILITY_AFTER_S <= selection.at_galactic_s):
-            raise OrdinaryCausalBlocked("power-bus alert needs an ordinary causal cut")
         if (not coordinated and
                 (any(op.status == "pending" for op in state.world.radio_opportunities.values())
                  or state.world.recovery_plans)):
@@ -6062,7 +6150,9 @@ class Engine:
             state.ship.life_support_offline_s += dt
         else:
             state.ship.life_support_offline_s = 0.0
-        events.extend(self._update_alerts(state, p_load, p_gen, quality))
+        # Charge the regime that occupied the leg before endpoint changes
+        # clear old alerts or create new ones.
+        self._update_alert_timers(state.events, dt)
         # ETA and emergency exposure belong to the completed interval even if
         # core shutdown prevents every discrete job outcome at its endpoint.
         self._advance_job_timers(state, interval, dt)
@@ -6105,12 +6195,18 @@ class Engine:
                 state, 0.0, coordinate_opportunities=coordinated)
             events.extend(terminal_events)
             settle_survival(0.0)
+        if not state.os.terminal_lock:
+            events.extend(self._update_alerts(
+                state, state.ship.power.p_load_kw, state.ship.power.p_gen_kw,
+                state.ship.power.power_quality))
+        closes_arithmetic_tail = False
         if coordinated and not state.os.terminal_lock:
             final_leg = dt == horizon_s
-            due_lore = any(cause.limit.kind == "narrative_evaluation"
-                           for cause in selection.causes)
+            deadline = state.world.lore_placements.next_non_forced_eval_t
+            due_lore = (Balance.LORE_SCHEDULER_ENABLED
+                        and deadline <= state.clock.t
+                        and deadline != opportunities.last_lore_deadline)
             if due_lore:
-                deadline = state.world.lore_placements.next_non_forced_eval_t
                 run_lore_scheduler_tick(state, evaluate_forced=final_leg)
                 opportunities = replace(opportunities, last_lore_deadline=deadline)
             elif final_leg:
@@ -6121,14 +6217,47 @@ class Engine:
                 state, opportunities.last_radio_probe)
             opportunities = replace(opportunities, last_radio_probe=signature)
             events.extend(radio_events)
+            tail = horizon_s - dt
+            if (tail > 0.0 and requested_endpoint is not None
+                    and state.clock.t == requested_endpoint
+                    and tail <= math.ulp(requested_endpoint)):
+                # The absolute clock may round to the requested endpoint
+                # while the sum of local cuts retains a tiny positive tail.
+                # Probe that tail after endpoint effects: a real cut still
+                # belongs to the next leg, even when G cannot represent it.
+                interval_at_end, _, settled = self._settle_ordinary_causal_instant(
+                    state, 0.0, coordinate_opportunities=True)
+                events.extend(settled)
+                settle_survival(0.0)
+                if not state.os.terminal_lock:
+                    snapshot = capture_power_snapshot(
+                        state, self._compute_p_gen(state), self._compute_load_kw(state))
+                    resolved = frozenset(resolve_electrical_limit(snapshot, limit)
+                                         for limit in power_limits(snapshot)
+                                         if limit.time_s == 0.0)
+                    try:
+                        probe = self._select_ordinary_boundary(
+                            state, math.ulp(requested_endpoint), interval_at_end,
+                            resolved_electrical=resolved,
+                            coordinate_opportunities=True)
+                    except (OrdinaryCausalBlocked, TemporalResolutionError):
+                        probe = None
+                    if (probe is not None and not probe.deferred
+                            and (not probe.requires_reevaluation
+                                 or probe.advance_galactic_s > tail)):
+                        final_leg = closes_arithmetic_tail = True
             if final_leg:
-                from retorno.core.structural_recovery import advance_recovery_plans
-                advance_recovery_plans(state)
-                events.extend(retry_radio_opportunities(state))
+                if not state.os.terminal_lock:
+                    if closes_arithmetic_tail:
+                        run_lore_scheduler_tick(state, evaluate_non_forced=False)
+                    from retorno.core.structural_recovery import advance_recovery_plans
+                    advance_recovery_plans(state)
+                    events.extend(retry_radio_opportunities(state))
         for event in events:
             if not any(existing.event_id == event.event_id for existing in state.events.recent):
                 self._record_event(state.events, event)
-        return _OrdinaryCausalLeg(selection, tuple(events), opportunities)
+        return _OrdinaryCausalLeg(
+            selection, tuple(events), opportunities, closes_arithmetic_tail)
 
     def _advance_ordinary_causal_interval(
         self, state: GameState, requested_s: float,
@@ -6142,6 +6271,7 @@ class Engine:
         if (not math.isfinite(requested_s) or requested_s < 0.0
                 or state.ship.physical_transit is not None):
             raise ValueError("ordinary transaction requires a finite horizon and no physical transit")
+        requested_endpoint = state.clock.t + requested_s
         remaining = requested_s
         advanced = 0.0
         committed: list[Event] = []
@@ -6166,7 +6296,8 @@ class Engine:
                     staged.events.recent = journal
                     clock_before = staged.clock.t
                     leg = self._advance_ordinary_causal_candidate(
-                        staged, remaining, opportunities=opportunities)
+                        staged, remaining, opportunities=opportunities,
+                        requested_endpoint=requested_endpoint)
                     dt = leg.selection.advance_galactic_s
                     if not math.isfinite(dt) or dt < 0.0 or dt > remaining:
                         raise OrdinaryCausalBlocked("ordinary candidate returned an invalid local duration")
@@ -6200,6 +6331,15 @@ class Engine:
             if dt > 0.0:
                 advanced += dt
                 remaining -= dt
+                # Subtraction of committed local cuts can leave a residue
+                # even though the absolute G clock reached the request's
+                # representable endpoint. No extra duration is credited.
+                if (leg.closes_arithmetic_tail and remaining > 0.0
+                        and not state.os.terminal_lock
+                        and state.clock.t == requested_endpoint
+                        and remaining <= math.ulp(requested_endpoint)):
+                    advanced = requested_s
+                    remaining = 0.0
                 zero_legs = 0
             else:
                 zero_legs += 1
@@ -8880,12 +9020,13 @@ class Engine:
         return events
 
     def _update_alert_timers(self, events: EventManagerState, dt: float) -> None:
-        inc = int(dt)
-        if inc <= 0:
+        if not math.isfinite(dt) or dt < 0:
+            raise ValueError("alert interval must be finite and nonnegative")
+        if dt == 0:
             return
         for alert in events.alerts.values():
             if alert.is_active and not alert.acknowledged:
-                alert.unacked_s += inc
+                alert.unacked_s = math.fsum((alert.unacked_s, dt))
 
     def _record_event(self, events: EventManagerState, event: Event) -> None:
         events.recent.append(event)

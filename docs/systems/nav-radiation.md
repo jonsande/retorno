@@ -1,5 +1,14 @@
 # Physical transit radiation forecast (NAV-BRAKE-01B3F)
 
+## TEMP-01B2D3B internal ordinary level notices
+
+The ordinary selector additionally chooses the first effective descending
+ship environmental or internal radiation level. Equality remains in the
+upper category because the productive level comparison is inclusive. Docked
+drone decontamination similarly cuts at the first dose below an inclusive
+level threshold. These alert cuts are local to the internal ordinary path;
+the physical forecast and navigation integrator are unchanged.
+
 `src/retorno/core/nav_radiation.py` is a pure, conditional forecast for the
 one-dimensional `MotionSegment` positions in `nav_physics.py`. `Engine.tick()`
 now admits a restricted internal inertial interval, described in

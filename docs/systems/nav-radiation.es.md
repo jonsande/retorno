@@ -1,5 +1,14 @@
 # Predicción radiológica del tránsito físico (NAV-BRAKE-01B3F)
 
+## TEMP-01B2D3B: avisos de nivel ordinario interno
+
+El selector ordinario elige además el primer cambio efectivo descendente de
+nivel ambiental o interno de nave. La igualdad sigue en la categoría superior
+porque la comparación productiva es inclusiva. La descontaminación de drones
+en bahía también corta en la primera dosis inferior al umbral inclusivo. Los
+cortes de alertas son locales a la vía ordinaria interna; el pronóstico físico
+y el integrador de navegación no cambian.
+
 `src/retorno/core/nav_radiation.py` es una predicción pura y condicional para
 las posiciones unidimensionales de `MotionSegment` en `nav_physics.py`.
 `Engine.tick()` admite un intervalo inercial interno restringido, descrito en

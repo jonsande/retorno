@@ -1,5 +1,16 @@
 # TEMP-01A — Auditoría de las bases temporales
 
+## Nota de implementación B2D3B
+
+El defecto de edad de alertas registrado abajo está corregido para el estado
+de versión vigente: `unacked_s` conserva fracciones G y el coordinador
+ordinario interno acredita solo el tiempo anterior al extremo en que la
+alerta estuvo activa y sin reconocer. La presentación pública sigue
+redondeando a segundos enteros y las fechas de acontecimientos permanecen en
+G. TEMP-01E conserva las decisiones separadas de dominio de
+supervivencia/registros y de semántica de inestabilidad del bus; B2D3B
+mantiene su tiempo G absoluto vigente.
+
 Versión inglesa: [temporal-bases-audit.md](temporal-bases-audit.md).
 Instantánea diagnóstica del código productivo en HEAD. No se cambiaron reglas
 temporales, Balance, partidas ni pruebas. El [invariante aprobado](../development/system-contracts.es.md)

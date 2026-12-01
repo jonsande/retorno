@@ -1,5 +1,14 @@
 # TEMP-01A — Audit of temporal bases
 
+## B2D3B implementation note
+
+The alert-age defect recorded below is corrected for the current-version
+state: `unacked_s` persists fractional G seconds, and the internal ordinary
+coordinator credits only active, unacknowledged pre-endpoint duration. Public
+presentation still rounds to whole seconds and event dates remain G.
+TEMP-01E retains the separate survival/records domain decisions and the
+bus-instability semantic decision; B2D3B keeps its existing absolute G time.
+
 Spanish counterpart: [temporal-bases-audit.es.md](temporal-bases-audit.es.md).
 Diagnostic snapshot of the productive code at HEAD. No time rule, balance,
 save, or test was changed. The [approved invariant](../development/system-contracts.md)

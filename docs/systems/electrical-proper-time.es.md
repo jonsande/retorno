@@ -1,5 +1,17 @@
 # T-04B1 — electricidad ordinaria en tiempo propio de la nave
 
+## TEMP-01B2D3B: coordinación interna de alertas
+
+El selector ordinario interno añade cortes de clasificación de alertas en
+SoC 10 % y 25 % y calidad eléctrica 0,25 y 0,70, usando el pronóstico
+eléctrico vigente y la trayectoria de energía en tiempo propio. Revalida
+alertas tras regulación instantánea y trabajo en el extremo, para que el
+cambio de carga o generación de un trabajo terminado no deje un aviso
+obsoleto o fugaz. La inestabilidad de distribución usa el umbral G absoluto
+vigente de 120 s cuando el sistema está dañado o crítico; su significado
+temporal sigue pendiente de una decisión posterior. El integrador físico
+productivo y sus umbrales no cambian.
+
 Implementado el 2026-11-10 después de T-04A. El código responsable está en
 `src/retorno/core/engine.py`; `core/temporal.py` sigue siendo el único cálculo
 de intervalos relativistas. Se mantienen potencias, capacidades, eficiencias,

@@ -1,5 +1,16 @@
 # T-04B1 — ordinary electricity in ship proper time
 
+## TEMP-01B2D3B internal alert coordination
+
+The internal ordinary selector adds alert classification cuts at SoC 10% and
+25% and power quality 0.25 and 0.70, using the existing electrical forecast
+and proper-time energy trajectory. It revalidates alerts after zero-time
+regulation and after endpoint work, so a completed job's load or generation
+change cannot leave a stale or transient notice. Distribution instability
+uses the existing absolute G threshold of 120 s when the system is damaged
+or critical; its temporal meaning is still a later policy decision. The
+productive physical integrator and its thresholds are unchanged.
+
 Implemented on 2026-11-10 after T-04A. The owning code is
 `src/retorno/core/engine.py`; `core/temporal.py` remains the sole relativistic
 interval calculation. This change keeps all configured powers, capacities,

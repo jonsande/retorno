@@ -80,7 +80,7 @@ class AlertState:
     severity: Severity
     first_seen_t: int
     last_seen_t: int
-    unacked_s: int = 0
+    unacked_s: float = 0.0
     acknowledged: bool = False
     data: dict[str, Any] = field(default_factory=dict)
     is_active: bool = True

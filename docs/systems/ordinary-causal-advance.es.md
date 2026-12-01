@@ -1,10 +1,8 @@
 # TEMP-01B0 — Diseño del avance causal ordinario
 
 Versión inglesa: [ordinary-causal-advance.md](ordinary-causal-advance.md).
-Estado: **selector B2A, tramo desechable B2B, coordinador transaccional B2C,
-oportunidades narrativas, radiofónicas y de recuperación B2D1 y unidad B2D2
-de gracia de supervivencia implementados en la vía interna; resto de B2D2/D3
-y activación productiva pendientes**.
+Estado: **B2A–B2D3B implementados en la vía interna; activación productiva
+pendiente de B2E**.
 La tabla siguiente registra observaciones de 01B0 anteriores a B1A. El diseño aborda el
 [bloqueo TEMP-01B](temporal-bases-audit.es.md) antes de introducir el
 planificador compartido de trabajos G/P. La [política de dominios aprobada](temporal-domain-policy.es.md)
@@ -792,4 +790,59 @@ El corte de integridad para autorretorno utiliza ahora el máximo efectivo del
 dron, igual que la admisión productiva. La igualdad aún supera la compuerta;
 el selector busca el primer valor representable inferior. Un cruce que no
 pueda avanzar el reloj absoluto mantiene el bloqueo transaccional explícito.
-Los niveles descendentes de descontaminación y sus avisos siguen en B2D3B.
+Los niveles descendentes de descontaminación y sus avisos se resuelven en B2D3B.
+
+### B2D3B: edad de alertas y fronteras efectivas
+
+El candidato ordinario interno revalida alertas tras trabajos instantáneos y
+regulación, acredita la duración G de cada tramo positivo a las alertas
+activas y sin reconocer durante él y vuelve a revalidar después de llegada,
+trabajos, regulación eléctrica y supervivencia en el extremo. La edad se
+guarda como flotante en la partida de versión vigente. Una alerta nueva no
+recibe tiempo anterior; una alerta desaparecida conserva toda la edad previa.
+El reconocimiento suspende el incremento y la reactivación crea una alerta
+nueva sin reconocer según la regla existente de severidad. `alerts` y
+`alert explain` siguen mostrando segundos enteros; acontecimientos y fechas
+de primera/última aparición conservan su cronología G entera. El auxiliar de
+la vía histórica y física también conserva fracciones, sin cambiar su orden
+ni el comportamiento de navegación.
+
+El selector ordinario corta en el tiempo G absoluto vigente de inestabilidad
+del bus cuando distribución está dañada o crítica. Selecciona también los
+cruces efectivos de SoC 10 %/25 % y calidad 0,25/0,70 usados por alertas,
+además de los límites eléctricos existentes. La descontaminación en bahía
+elige la primera dosis inferior al umbral inclusivo. Los niveles descendentes
+ambientales e internos de nave usan un corte local de clasificación efectiva;
+los pronósticos físicos compartidos de radiación no cambian. Trabajos y
+llegada se resuelven antes de publicar alertas ordinarias, de modo que una
+condición de duración nula en un empate no emite aviso fugaz. Los cortes
+siguen siendo transaccionales: edad y avisos de candidatos descartados se
+revierten. El apagado del núcleo conserva la edad previa y suprime los
+efectos discretos posteriores.
+### B2D3B-F: cierre transaccional del residuo aritmético
+
+Si la resta local deja como máximo un ULP G y el reloj absoluto alcanza el
+extremo solicitado, el candidato sondea el intervalo residual después de los
+efectos del extremo. Solo cierra la petición cuando no queda ninguna frontera
+causal en ese residuo. Una evaluación narrativa programada ya vencida en el
+extremo redondeado se resuelve una vez antes de la sonda. Entonces el candidato
+ejecuta narrativa forzada, recuperación general y búsqueda general de radio
+dentro de su transacción y marca el cierre aritmético. El coordinador exige
+esa marca; no deduce el cierre solo del reloj. Una frontera real pendiente o
+un bloqueo técnico conservan el residuo, y la supervivencia terminal impide
+las oportunidades finales ordinarias. El cierre no acredita tiempo, ETA,
+riesgo, energía, desgaste ni edad adicional de alertas. La finalización
+exacta conserva el orden anterior de oportunidades finales.
+
+Los bloqueos explícitos restantes se clasifican para B2E así. Las barreras
+de llamada exterior de narrativa/radio/recuperación del candidato aislado no
+requieren otro mecanismo en el intervalo coordinado; la activación productiva
+debe usar ese coordinador y verificar orden de acontecimientos y rendimiento.
+El aislamiento radiológico aplazado, cortes G/P irrepresentables, pronósticos
+incoherentes, cortes cero sin progreso y cambios de estado sin frontera son
+defensas numéricas o de invariantes; deben seguir visibles. La conversión de
+dominios G/P de trabajos corresponde a TEMP-01B3; trabajos a bordo, tiempos
+de drones, supervivencia/registros y evolución externa/narrativa a
+TEMP-01C/D/E/F. Las auditorías de mantenimiento y supervivencia en navegación
+física son independientes. B2E aún requiere conexión productiva, integración
+dirigida con estados reales y validación de rendimiento antes de B2V.
