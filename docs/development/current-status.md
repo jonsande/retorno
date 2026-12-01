@@ -48,6 +48,14 @@ not a current implementation specification. Technical owners are indexed in
 
 ## Open playtest issues and design directions
 
+PT002-01: the first real PLAYTEST-002 PROLOGUE launch stopped at G/P/B=0.
+Diagnosis and correction are recorded in [ordinary causal advance](../systems/ordinary-causal-advance.md).
+The productive first tick and Textual automatic continuation now pass focused
+validation. PLAYTEST-002 remains in progress; the general suite was not rerun.
+PT002-01V found and corrected a stale OFFLINE health cut in ordinary B2V-A1
+and physical forecasts. Four new directed cases plus 30 directly affected
+regressions passed. The wider real playtest is still pending.
+
 TEMP-01B2E directed validation: 11 new productive tests, 145 B2D/physical/
 hibernation regressions, and 60 historical/automatic/drone regressions passed
 in separate focused runs. A later affected-path run passed 66 cases; the final
@@ -144,7 +152,7 @@ transactional and knowledge contracts remain in force.
 - **Physical-navigation causal maintenance audit:** an equivalent review of
   drone maintenance coordination in productive physical navigation remains
   pending.
-- **PLAYTEST-002:** pending real-play validation.
+- **PLAYTEST-002:** in progress; PT002-01 boot correction passed focused validation, with the remaining real-play validation pending.
 - **GIT-01:** audit integration and assess a possible merge of
   `feature/nav-brake` into the main branch. First evaluation follows B2E/B2V
   and a satisfactory real validation game; this records no merge approval.

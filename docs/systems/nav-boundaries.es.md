@@ -19,6 +19,14 @@ el multiplicador de tránsito NORMAL y los multiplicadores de brownout sostenido
 existentes para `energy_distribution` y `power_core`. La función no integra
 condiciones variables.
 
+PT002-01V: el selector físico productivo de salud omite cortes de banda
+operativa de sistemas ya OFFLINE que no sean motores cuando su estado no puede
+cambiar por desgaste. Sigue integrando su pérdida de salud. Conserva los
+límites de salud de motores y los cortes de comunicaciones aisladas porque sus
+clasificaciones tienen consecuencias operativas o visibles. Los demás cortes
+físicos, eléctricos y radiológicos mantienen su selección y comprobaciones de
+resolución.
+
 ## Empuje y umbral de integridad
 
 `thrust_available(ship)` delega en la clasificación **actual de empuje normal**

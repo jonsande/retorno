@@ -18,6 +18,13 @@ deficit, clamped internal radiation, the NORMAL transit multiplier, and the
 existing sustained-brownout multipliers for `energy_distribution` and
 `power_core`. The function does not integrate changing conditions.
 
+PT002-01V: the productive physical health selector omits operating-band cuts
+for already OFFLINE non-engine systems whose state cannot change under wear.
+It still integrates their health loss. Engine health limits and forced-offline
+communications cuts remain because their classifications have operational or
+visible consequences. Other physical, electrical and radiological cuts keep
+their existing selection and resolution checks.
+
 ## Thrust and health threshold
 
 `thrust_available(ship)` delegates to the **existing normal-thrust**

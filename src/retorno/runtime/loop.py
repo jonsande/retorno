@@ -49,6 +49,7 @@ class GameLoop:
         self._closed = False
         self._auto_tick_enabled = True
         self.last_auto_error: str | None = None
+        self.last_auto_diagnostic: str | None = None
 
     def start(self) -> None:
         with self._lifecycle_lock:
@@ -146,7 +147,8 @@ class GameLoop:
                 self._stop_auto_after_terminal(exc.events)
             else:
                 self._pause_auto_after_error(
-                    "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s)
+                    "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s,
+                    diagnostic=exc.diagnostic)
             return False
         with self._lock:
             terminal = self.state.os.terminal_lock
@@ -316,7 +318,8 @@ class GameLoop:
             self._lock.release()
 
     def _pause_auto_after_error(self, reason: str, detail: str,
-                                events: list[Event], elapsed_s: float) -> None:
+                                events: list[Event], elapsed_s: float, *,
+                                diagnostic: str | None = None) -> None:
         with self._lock:
             seq = self.state.events.next_event_seq
             self.state.events.next_event_seq += 1
@@ -333,6 +336,7 @@ class GameLoop:
             self._events_auto.extend(events)
             self._events_auto.append(warning)
             self.last_auto_error = detail
+            self.last_auto_diagnostic = diagnostic
             self._auto_tick_enabled = False
             self._stop.set()
         self._set_auto_debt(0.0)
@@ -371,7 +375,8 @@ class GameLoop:
                             self._stop_auto_after_terminal(exc.events)
                         else:
                             self._pause_auto_after_error(
-                                "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s)
+                                "physical_advance_blocked", str(exc), exc.events, exc.elapsed_s,
+                                diagnostic=exc.diagnostic)
                         return
                     except Exception as exc:
                         self._pause_auto_after_error(

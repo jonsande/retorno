@@ -51,6 +51,16 @@ especificación vigente. Los documentos técnicos propietarios están en
 
 ## Incidencias abiertas y direcciones de diseño
 
+PT002-01: el primer arranque real de PROLOGUE en PLAYTEST-002 se detuvo con
+G/P/B=0. El diagnóstico y la corrección constan en el [avance causal
+ordinario](../systems/ordinary-causal-advance.es.md). El primer tick productivo
+y la continuación automática en Textual superan ahora la validación dirigida.
+PLAYTEST-002 sigue en curso; no se ha repetido la suite general.
+PT002-01V detectó y corrigió un corte de salud obsoleto para sistemas OFFLINE
+en B2V-A1 y en la previsión física. Superaron la validación cuatro casos
+dirigidos nuevos y 30 regresiones directamente afectadas. Sigue pendiente el
+resto del playtest real.
+
 Validación dirigida TEMP-01B2E: superadas 11 pruebas productivas nuevas, 145
 regresiones B2D/físicas/de hibernación y 60 regresiones históricas/automáticas/
 de drones en tandas separadas. Otra tanda de rutas afectadas superó 66 casos;
@@ -154,7 +164,7 @@ contratos causales, económicos, transaccionales y de conocimiento.
 - **Auditoría del mantenimiento causal en navegación física:** pendiente una
   revisión equivalente de la coordinación de mantenimiento de drones en la
   navegación física productiva.
-- **PLAYTEST-002:** pendiente la validación en una partida real.
+- **PLAYTEST-002:** en curso; la corrección del arranque PT002-01 superó la validación dirigida y queda pendiente el resto de la validación en una partida real.
 - **GIT-01:** auditar la integración y valorar una posible fusión de
   `feature/nav-brake` con la rama principal. Su primera evaluación será tras
   B2E/B2V y una partida real de validación satisfactoria; no autoriza la fusión.

@@ -14,6 +14,31 @@ La suite general posterior ejecutada por el usuario superó **1002 pruebas en
 607,64 s (0:10:07)**. El diagnóstico de ETA físico subresolución sigue abierto;
 las migraciones temporales posteriores aprobadas siguen pendientes.
 
+## PT002-01: corrección del arranque productivo de PROLOGUE
+
+PROLOGUE empieza con los sensores deliberadamente OFFLINE y salud 0,85. La
+primera petición ordinaria selecciona un corte de salud estricta del núcleo de
+energía unos `5,02e-7 s` después de G=0. El desgaste aplicaba después el
+clasificador general de salud a todos los sistemas y reactivaba los sensores
+dentro de ese tramo. La protección causal rechazaba correctamente esa
+transición operativa no seleccionada y revertía el tick. Ahora la degradación
+mantiene apagado un sistema que ya estaba OFFLINE; su salud sigue bajando.
+El arranque explícito y la reparación conservan sus vías existentes. Siguen
+vigentes los cortes de salud seleccionados, el rollback causal y las
+comprobaciones de resolución de reloj. Un avance automático fallido conserva
+el diagnóstico del coordinador en `GameLoop.last_auto_diagnostic`; `debug
+status` lo muestra solo con el modo debug activo, sin añadirlo a eventos ni
+salidas de estado normales.
+
+PT002-01V alinea la previsión de salud con esa regla: un sistema apagado que
+no sea motor no recibe un corte ordinario de banda operativa cuando la
+degradación no puede cambiar su estado operativo. Las comunicaciones aisladas
+conservan su clasificación especial visible de daño y sus cortes. Los motores
+conservan su clasificador operativo basado en salud. La salud apagada sigue
+degradándose y la regla instantánea acotada de salud estricta solo se aplica a
+transiciones operativas efectivas. El retorno anticipado de degradación también
+detiene el servicio de un sistema apagado si persistía una marca activa obsoleta.
+
 ## B2V-A1 aprobado e implementado: transición instantánea acotada de salud estricta
 
 Solo en avance ordinario, una previsión de desgaste integrado puede proyectar

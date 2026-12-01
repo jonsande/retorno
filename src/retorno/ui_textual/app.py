@@ -2150,6 +2150,8 @@ class RetornoTextualApp(App):
             if mode == "status":
                 with self.loop.with_lock() as state:
                     self._log_line("DEBUG" if state.os.debug_enabled else "NORMAL")
+                    if state.os.debug_enabled and self.loop.last_auto_diagnostic:
+                        self._log_line(f"Last automatic stop: {self.loop.last_auto_diagnostic}")
                 return
             if mode == "on":
                 with self.loop.with_lock() as state:

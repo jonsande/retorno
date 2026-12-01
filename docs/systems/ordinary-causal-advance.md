@@ -13,6 +13,29 @@ The subsequent user-run general suite passed **1002 tests in 607.64 s
 (0:10:07)**. The physical subresolution job-ETA diagnosis remains open; the
 approved later temporal migrations remain pending.
 
+## PT002-01 productive PROLOGUE boot correction
+
+PROLOGUE starts with sensors deliberately OFFLINE at 0.85 health. The first
+ordinary request selects a power-core strict-health cut about `5.02e-7 s`
+after G=0. Wear then used the general health classifier on every system and
+reactivated sensors inside that leg. The causal guard correctly rejected the
+unselected operating-state transition and rolled back the tick. Degradation
+now leaves an already OFFLINE system offline; its health still decreases.
+Explicit boot and repair retain their existing paths. Selected health cuts,
+causal rollback and clock-resolution checks remain in force. A failed
+automatic advance retains its coordinator diagnostic in
+`GameLoop.last_auto_diagnostic`; `debug status` exposes it only while debug
+mode is enabled, without adding it to normal events or status output.
+
+PT002-01V aligns the health forecast with that rule: an already OFFLINE
+non-engine system is not given an ordinary operating-band cut when degradation
+cannot change its operating state. Forced-offline communications retain their
+special visible hardware classification and corresponding cuts. Engines keep
+their own health-based operating classifier. Offline health still wears, and
+the existing instant strict-health rule remains available only for effective
+operating-state transitions. The early degradation return also stops an
+offline system's service if a stale running flag is present.
+
 ## B2V-A1 approved and implemented: bounded instant strict-health transition
 
 For ordinary advancement only, an integrated-wear forecast may project a

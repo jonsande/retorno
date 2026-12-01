@@ -8433,6 +8433,8 @@ def main() -> None:
             if mode == "status":
                 with loop.with_lock() as locked_state:
                     print("DEBUG" if locked_state.os.debug_enabled else "NORMAL")
+                    if locked_state.os.debug_enabled and loop.last_auto_diagnostic:
+                        print(f"Last automatic stop: {loop.last_auto_diagnostic}")
                 continue
             if mode == "on":
                 with loop.with_lock() as locked_state:

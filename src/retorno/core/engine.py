@@ -1355,6 +1355,8 @@ class Engine:
                      >= Balance.BROWNOUT_SUSTAINED_AFTER_S)
         for key, system in state.ship.systems.items():
             if (state.os.god_active or (system.state_locked and key != "engines")
+                    or (system.state == SystemState.OFFLINE and key != "engines"
+                        and not (key == "comms" and system.forced_offline))
                     or system.base_decay_per_s <= 0):
                 continue
             thresholds = (Balance.SYSTEM_HEALTH_OFFLINE, Balance.SYSTEM_HEALTH_CRITICAL,
@@ -5778,6 +5780,8 @@ class Engine:
         for key, system in state.ship.systems.items():
             if (state.os.god_active or (system.state_locked and key != "engines")
                     or (system.forced_offline and key != "comms")
+                    or (system.state == SystemState.OFFLINE and key != "engines"
+                        and not (key == "comms" and system.forced_offline))
                     or system.base_decay_per_s <= 0):
                 continue
             thresholds = (Balance.SYSTEM_HEALTH_OFFLINE,
@@ -10491,6 +10495,13 @@ class Engine:
             return
         old_state = system.state
         h = system.health
+        # Wear cannot boot equipment that was deliberately left offline.
+        # Its health still decays; an explicit boot or repair may restore it.
+        if (cause == "degradation" and old_state == SystemState.OFFLINE
+                and system.system_id != "engines"):
+            if system.service:
+                system.service.is_running = False
+            return
         if system.system_id == "engines":
             new_state = state.ship.engine_operating_state()
         elif h <= Balance.SYSTEM_HEALTH_OFFLINE:
