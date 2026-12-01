@@ -9,6 +9,93 @@ before the shared G/P job scheduler can be introduced. The separately
 The B1C–B2D sections below retain their milestone-time wording as historical
 evidence; the B2E contract immediately below describes the productive path.
 
+## B2V-A0 decision: bounded instant health transition (evaluation only)
+
+Retorno may treat a physically justified, gameplay-negligible wear crossing as
+an instantaneous rule. In the reference state, health starts exactly at the
+strict `0.85` band. The forecast's first lower health is
+`nextafter(0.85, -inf)`, a change of `1.1102230246251565e-16`; its local
+crossing is `5.5477864512550296e-15 s`. Resolving that state change at the
+current instant would advance no clock and debit no energy, job ETA, hazard,
+maintenance or alert age **at the zero-time transition**. The subsequent
+positive leg would still integrate the full requested duration exactly once
+under the new regime; no G/P/B time is dropped. The approximation is that the
+new regime begins `5.55e-15 s` early. Directly setting health to the first
+lower float also adds one health ULP to later integrated wear. That one-off
+quantization is an explicit error budget, not a second positive-duration wear
+pass. If even one extra health ULP is unacceptable, an equality-state latch
+or a persisted wear credit would be needed. Saved health, operating state and
+event would be post-transition; a fresh forecast would target the next band,
+so load and continuation need no hidden time remainder under the quantized
+variant.
+
+This is a plausible **localized first choice**, subject to directed tests.
+Only a selected *positive* strict health cut may qualify, after the outer
+request has passed its ordinary representability check and integrated wear
+has established positive loss within that request. The initial proposal is
+the equality case (or a separately proven one-health-ULP neighborhood), not
+an arbitrary health jump from above the band. Zero wear, god mode, locked or
+isolated systems, and inclusive zero-health/terminal crossings are not
+implicitly eligible. A positive earlier job, failure, arrival, electrical or
+survival cut must keep its priority. Ties and several nearby cuts require an
+explicit ordering rule or the existing technical block; no broad tolerance
+may turn them all into one event.
+
+The existing `_settle_ordinary_causal_instant()` loop supplies the useful
+structure: arrival and already-due work settle first, electrical regulation
+is revisited after state changes, and attempts are bounded. A future health
+branch would need to select the qualifying local cut *before* projecting it
+to a zero-duration marker, apply only the first lower representable health,
+call the existing health-state consequences, and restart the instant forecast
+inside the disposable transaction. It must prove that this selected health
+cut is the earliest relevant positive limit; blindly inserting a zero health
+limit would preempt earlier work. A repeated marker without an effective
+state change remains a block. This is a proposal, not current behavior.
+
+The reference transition is advanced by at most `5.55e-15 s`, about `4.65e-8`
+of one absolute G/P ULP. G/P/B duration is not lost; possible energy, wear,
+risk and timer error is bounded by the difference between pre- and
+post-transition rates integrated over that tiny lead time. A general gate
+must impose a small **absolute gameplay-time cap** independent of the
+possibly enormous absolute-clock ULP, plus bounds on those rate differences
+and the one-health-ULP quantization. For example, a provisional `1e-9 s`
+lead-time cap would bound one million qualifying advances to `1e-3 s` of
+cumulative regime-time displacement, not clock drift. Repeated repair and
+degradation cycles mean there is no unconditional lifetime bound on summed
+effect error without a persistent budget or a proven finite transition count.
+A cap, a per-request limit and measured long-run frequency are acceptance
+conditions; the exact budget remains a design decision. If the gate fails,
+retain transactional
+`TemporalResolutionError` rather than silently consuming a full ULP.
+
+| Policy | Reach and benefit | Cost or limitation |
+| --- | --- | --- |
+| Bounded instant strict-health transition | Small ordinary-path change; reference case can resume with existing G/P/B and save format. | Advances the state change by a tiny local time and may add one health ULP, while the full request is still integrated. Does not solve unrelated subresolution cuts. Requires eligibility, ordering, effect and accumulation bounds. |
+| General effective-time policy | One game-scale rule for all small causal cuts. | Broader change to jobs, failure, electricity, radio, survival and physical travel; tie priorities and accounting need a new cross-system contract. |
+| Persistent compensated clocks | Retains local physical durations and strict ordering through save/load. | Most precise and most invasive: clock, persistence, deadlines and physical handoff change. Appropriate if sub-ULP distinctions prove gameplay-relevant. |
+
+The recommended next experiment is the bounded strict-health rule, beginning
+with exact equality and keeping all other numeric guards. Its acceptance must
+include no-wear and pre-horizon negatives, multiple close cuts, terminal
+non-admission, save/reload, long-versus-split requests, and a measured error
+budget. The design intentionally relaxes exact onset time and up to one
+health ULP only below declared gameplay caps; it does not relax conserved
+elapsed time or repeat resource debits for positive intervals. No implementation is
+authorized in B2V-A0.
+
+The estimated implementation surface for this option is the ordinary health
+cut selector, the bounded instant settlement loop, the existing health-state
+consequences, and directed transaction/save tests. It needs no new persistent
+clock field or save schema: health, state and the published event must be
+committed together, and a mixed ordinary/physical request must hand off the
+unchanged G/P/B clocks after the fully integrated ordinary leg. Similar
+instant rules might be justified for monotone, one-shot, quantized state
+thresholds with proven positive causes and bounded effects. They do not
+automatically apply to arrival, job completion, hazard, electrical depletion,
+radio windows or terminal survival; those may depend on the exact order or
+an inclusive endpoint and require their own proof. This scope estimate is a
+design hypothesis, not an implementation authorization.
+
 ## B2V-A subresolution clock decision (diagnosis; implementation pending)
 
 At G=P=`1e9 s`, sensors at health `0.85` with positive wear reach the first
@@ -44,8 +131,10 @@ Three approaches have different consequences:
    focused architecture review before implementation. Compatibility with
    older experimental saves is not required.
 
-The recommended path is option 3, with each local cut committed once and a
-no-progress guard on the compensated coordinate. Outer requests whose entire
+For a contract that requires exact sub-ULP local time, option 3 commits each
+local cut once and guards progress on the compensated coordinate. B2V-A0 above
+instead evaluates a bounded game abstraction as the simpler first option.
+Outer requests whose entire
 duration is below the supported absolute-clock resolution remain rejected;
 that rule must be separate from internal cuts of a representable request.
 Existing global resolution checks must remain for genuinely unresolved cases.

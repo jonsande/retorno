@@ -99,6 +99,11 @@ transactional and knowledge contracts remain in force.
   remain pending. **TEMP-01B3** still owns explicit G/P job domains and
   conversion through the shared scheduler; **TEMP-01C/D/E/F** retain their
   approved temporal migrations.
+- **TEMP-01B2V-A0 (decision pending):** a bounded instant strict-health
+  transition is now the preferred first experiment for the reference block.
+  Its no-wear, ordering, error-budget and save/resume conditions are specified;
+  neither this approximation nor a general effective-time policy or
+  compensated clocks has been implemented or authorized.
 - **TEMP-01B2V-B (pending runtime checks):** distinguish automatic pause for
   offline life support from confirmed survival terminal when deciding
   post-hibernation recovery; audit automatic debt and hibernation budget

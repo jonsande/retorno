@@ -118,3 +118,19 @@ bands: the integrated-wear search targets the first representable lower
 health from either side of equality. Inclusive zero is unchanged. A truly
 unrepresentable positive crossing at an advanced absolute clock remains an
 explicit transactional block.
+
+## B2V-A0 proposed gameplay approximation (not implemented)
+
+For a selected positive strict-band cut below absolute G/P resolution,
+the [ordinary causal decision](ordinary-causal-advance.md) evaluates a
+bounded instantaneous degradation. Starting exactly at a strict threshold,
+the first lower `nextafter` health may be applied through the existing state
+classifier at zero elapsed time, only after positive integrated wear is
+proven within a representable outer request. The zero-time transition debits
+no positive-duration wear, energy, job time, risk or maintenance; the following
+positive leg integrates the full requested duration once under the changed
+regime. Thus the approximation advances the regime change and may add one
+health ULP through `nextafter`, but does not omit clock time or repeat a
+positive-duration debit. The inclusive zero-health boundary and materially
+large health jumps are outside this proposal. The existing transactional
+block remains current behavior.

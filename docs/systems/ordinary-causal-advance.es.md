@@ -9,6 +9,95 @@ todavía no está implementada.
 Las secciones B1C–B2D siguientes conservan la redacción de cada hito como
 evidencia histórica; el contrato B2E inmediato describe la vía productiva.
 
+## Decisión B2V-A0: transición instantánea acotada de salud (solo evaluación)
+
+Retorno puede tratar como regla instantánea un cruce por desgaste físicamente
+justificado e insignificante para el juego. En el estado de referencia, la
+salud empieza exactamente en la banda estricta `0,85`. La primera salud
+inferior pronosticada es `nextafter(0.85, -inf)`, un cambio de
+`1.1102230246251565e-16`; su cruce local sucede tras
+`5.5477864512550296e-15 s`. Resolver el estado en el instante actual
+no movería los relojes ni debitaría energía, ETA, riesgo, mantenimiento o edad
+de alertas **en la transición de tiempo cero**. El tramo positivo siguiente
+integraría una vez toda la duración solicitada bajo el nuevo régimen: no se
+pierde tiempo G/P/B. La aproximación adelanta ese régimen `5,55e-15 s`.
+Fijar directamente la primera salud inferior añade además un ULP de salud
+al desgaste integrado posterior. Esa cuantización única es un error explícito,
+no una segunda integral de duración positiva. Si incluso ese ULP adicional
+fuera inaceptable, haría falta un estado enclavado en la igualdad o un crédito
+de desgaste persistente. Salud, estado operativo y evento guardados serían
+posteriores a la transición; el nuevo pronóstico buscaría la banda siguiente,
+sin residuo temporal oculto en la variante cuantizada.
+
+Es una **primera opción localizada plausible**, sujeta a pruebas dirigidas.
+Solo puede admitirse un corte *positivo* seleccionado de salud estricta,
+después de comprobar la representabilidad de la petición exterior y de
+demostrar desgaste integrado positivo dentro de ella. La propuesta inicial
+abarca la igualdad exacta (o un entorno de un ULP de salud demostrado por
+separado), no un salto arbitrario desde arriba de la banda. Desgaste nulo,
+modo dios, sistemas bloqueados o aislados y cruces inclusivos de salud cero
+o terminales no quedan admitidos implícitamente. Un corte positivo anterior
+de trabajo, fallo, llegada, electricidad o supervivencia conserva su
+prioridad. Empates y varios cortes próximos necesitan regla explícita de
+orden o el bloqueo técnico existente; ninguna tolerancia amplia los convierte
+en un único acontecimiento.
+
+El bucle `_settle_ordinary_causal_instant()` aporta la estructura útil:
+resuelve primero llegada y trabajo ya vencido, revalida regulación eléctrica
+tras cambios de estado y limita intentos. Una futura rama de salud tendría
+que seleccionar el corte local admisible *antes* de proyectarlo a un marcador
+de duración cero, aplicar solo la primera salud inferior representable,
+ejecutar las consecuencias de salud vigentes y reiniciar el pronóstico
+instantáneo dentro de la transacción descartable. Debe demostrar que ese
+corte de salud es el primer límite positivo relevante; insertar sin más un
+límite de salud cero adelantaría trabajos anteriores. Un marcador repetido sin
+cambio efectivo sigue siendo bloqueo. Es una propuesta, no conducta vigente.
+
+La transición de referencia se adelanta como máximo `5,55e-15 s`, cerca de
+`4,65e-8` de un ULP absoluto G/P. No se pierde duración G/P/B; el posible
+error en energía, desgaste, riesgo y temporizadores está acotado por la
+diferencia entre tasas anterior y posterior integrada durante ese adelanto.
+La admisión general debe imponer un **límite absoluto pequeño de tiempo
+jugable** independiente del ULP absoluto del reloj, más cotas de esas
+diferencias de tasas y del ULP de salud cuantizado. Por ejemplo, un límite
+provisional de `1e-9 s` acotaría un millón de adelantos admisibles a
+`1e-3 s` de desplazamiento acumulado de régimen, no de deriva del reloj.
+Ciclos repetidos de reparación y degradación impiden una cota vitalicia
+incondicional del error de efectos sin presupuesto persistente o prueba de
+un número finito de transiciones. Un límite, un máximo por petición y la
+frecuencia medida a largo plazo son criterios de aceptación; el presupuesto
+exacto sigue por decidir. Si falla la admisión, se conserva el
+`TemporalResolutionError` transaccional en vez de consumir un ULP completo.
+
+| Política | Alcance y ventaja | Coste o límite |
+| --- | --- | --- |
+| Transición instantánea acotada de salud estricta | Cambio pequeño de vía ordinaria; el caso de referencia puede reanudarse con G/P/B y guardado vigentes. | Adelanta el cambio un tiempo local diminuto y puede añadir un ULP de salud, mientras la petición completa se integra. No resuelve otros cortes subresolución. Necesita cotas de admisión, orden, efectos y acumulación. |
+| Política general de tiempo efectivo | Una regla de escala jugable para todos los cortes pequeños. | Cambio amplio en trabajos, fallos, electricidad, radio, supervivencia y navegación física; prioridades y contabilidad requieren un contrato transversal nuevo. |
+| Relojes compensados persistentes | Conservan duraciones físicas locales y orden estricto tras guardar/cargar. | Mayor precisión e invasión: cambian reloj, persistencia, fechas y traspaso físico. Proceden si distinciones sub-ULP tienen relevancia jugable. |
+
+Se recomienda experimentar después con la regla acotada de salud estricta,
+empezando por igualdad exacta y manteniendo las otras protecciones numéricas.
+La aceptación exige negativos sin desgaste y antes del horizonte, varios
+cortes cercanos, exclusión terminal, guardado/carga, comparación de peticiones
+largas/subdivididas y presupuesto de error medido. El diseño relaja
+deliberadamente la hora exacta de inicio y hasta un ULP de salud solo bajo
+cotas jugables declaradas; no relaja el tiempo conservado ni repite débitos
+de recursos de intervalos positivos. B2V-A0 no autoriza implementación.
+
+El alcance estimado de esta opción comprende el selector ordinario de cortes
+de salud, el bucle instantáneo acotado, las consecuencias de salud vigentes y
+pruebas dirigidas de transacción y guardado. No necesita un nuevo campo de
+reloj persistente ni otro esquema de guardado: salud, estado y evento publicado
+deben confirmarse juntos, y una petición mixta ordinaria/física debe traspasar
+los relojes G/P/B intactos tras integrar el tramo ordinario completo. Reglas
+instantáneas semejantes podrían justificarse para umbrales de estado
+monótonos, de una sola activación y cuantizados, con causa positiva probada y
+efectos acotados. No se aplican automáticamente a llegada, fin de trabajos,
+riesgo, agotamiento eléctrico, ventanas de radio o supervivencia terminal:
+pueden depender del orden exacto o de un extremo inclusivo y necesitan su
+propia demostración. Este alcance es una hipótesis de diseño, no una
+autorización de implementación.
+
 ## Decisión B2V-A sobre relojes subresolución (diagnóstico; implementación pendiente)
 
 Con G=P=`1e9 s`, los sensores en salud `0.85` y desgaste positivo llegan a la
@@ -46,8 +135,9 @@ Tres alternativas tienen consecuencias distintas:
    antes de implementarse. No se exige compatibilidad con guardados de
    versiones experimentales anteriores.
 
-La vía recomendada es la alternativa 3: confirmar cada corte local una vez y
-vigilar el progreso en la coordenada compensada. Las peticiones exteriores
+Para un contrato que exija tiempo local sub-ULP exacto, la alternativa 3
+confirmaría cada corte una vez y vigilaría el progreso compensado. B2V-A0
+evalúa en cambio una abstracción acotada más sencilla. Las peticiones exteriores
 cuya duración completa está por debajo de la resolución absoluta soportada
 siguen rechazadas; esta regla debe separarse de los cortes internos de una
 petición representable. Las comprobaciones globales de resolución se conservan

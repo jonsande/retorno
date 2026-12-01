@@ -105,6 +105,12 @@ contratos causales, económicos, transaccionales y de conocimiento.
   **TEMP-01B3** conserva los dominios G/P
   explícitos de trabajos y su conversión en el planificador común;
   **TEMP-01C/D/E/F** conservan sus migraciones temporales aprobadas.
+- **TEMP-01B2V-A0 (decisión pendiente):** una transición instantánea acotada
+  de salud estricta es ahora el primer experimento preferido para el bloqueo
+  de referencia. Se han especificado las condiciones de desgaste positivo,
+  orden, presupuesto de error y guardado/reanudación; no se ha implementado
+  ni autorizado esta aproximación, una política general de tiempo efectivo
+  ni relojes compensados.
 - **TEMP-01B2V-B (comprobaciones de runtime pendientes):** distinguir la pausa
   automática por soporte vital offline del terminal de supervivencia confirmado
   al decidir la recuperación posterior a hibernación; auditar la deuda
