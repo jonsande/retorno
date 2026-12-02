@@ -51,6 +51,21 @@ especificación vigente. Los documentos técnicos propietarios están en
 
 ## Incidencias abiertas y direcciones de diseño
 
+PT002-03: una copia privada de la partida real posterior al despertar reprodujo
+un deslastre de `power_core` en tiempo cero con SoC del 10 % durante el frenado
+nominal. La antigua transacción física rechazaba la propulsión y revertía el
+deslastre y su evento, lo que provocaba el bloqueo automático. La transición
+localizada de frenado confirma ahora esa pérdida eléctrica, invalida el plan
+nominal, continúa por inercia y despierta de la hibernación como emergencia sin
+pausar el tiempo automático. Avisos diferenciados señalan la pérdida, la
+imposibilidad de detenerse aunque se recupere inmediatamente el frenado
+anterior y el cruce efectivo del destino. Se oculta la ETA nominal invalidada.
+La entrega de PT002-03 recoge una regresión dirigida y la continuación de la
+copia real; no se ejecutó la suite general. Quedan pendientes la restauración
+eléctrica y recuperación pública, los historiales de pérdida en otras
+maniobras y los límites causales o de supervivencia posteriores. Véase
+[física de navegación](../systems/nav-physics.es.md).
+
 PT002-01: el primer arranque real de PROLOGUE en PLAYTEST-002 se detuvo con
 G/P/B=0. El diagnóstico y la corrección constan en el [avance causal
 ordinario](../systems/ordinary-causal-advance.es.md). El primer tick productivo

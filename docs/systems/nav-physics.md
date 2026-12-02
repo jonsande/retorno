@@ -1048,3 +1048,40 @@ and incompatible jobs still reject atomically. Public arrival, stopping
 waypoints, new destinations, acceleration during transit and automatic
 successive recovery remain outside this phase. The next navigation block
 will handle physical arrival, overshoot and the stopping waypoint.
+
+## PT002-03: braking propulsion loss and emergency continuation
+
+**Approved design.** Effective propulsion loss during a required maneuver
+changes the ship to inertia at the actual position and velocity. Hibernation
+wakes when the loss prevents a necessary maneuver or compromises the travel
+plan; a transient cruise outage alone need not wake the crew. Automatic time
+continues after a legitimate emergency, while genuine technical faults and
+the existing terminal and survival rules retain defensive pauses. Distinct
+warnings identify propulsion loss and inertial motion, an invalid arrival
+plan, insufficient distance to stop even after immediate restoration of the
+previous brake, and actual passage beyond the destination. An invalid nominal
+ETA is not presented. Existing fuel payments and maneuver authorization stay
+spent; no free recovery or automatic braking resumption is implied.
+
+**Implemented in PT002-03.** At the start of nominal or independently paid
+braking, a zero-time electrical regulation that sheds the propulsion power
+path invalidates the plan and enters the existing `pending_transition="inertia"`
+path. The electrical effects, warning and subsequent inertial interval commit
+together. A loss found at a completed braking interval uses the same pending
+transition. The current inertial path advances clocks, position, wear,
+electricity and radiation without a new fuel debit; hibernation recognizes the
+loss as an emergency and restores the prior automatic-time setting. The
+physical status suppresses the invalid nominal ETA. During inertia, the
+stopping-distance and destination-crossing warnings fire at their first
+respective crossings. The stopping-distance comparison assumes immediate
+restoration of the previously demonstrated deceleration and does not claim an
+irreversible overshoot. Inertial-history validation permits bounded cumulative
+floating-point addition error at large absolute clocks while adjacent segment
+endpoints remain continuous.
+
+**Remaining limits.** The new zero-time transition is localized to braking
+without active jobs or a recovery execution. Acceleration and coast-to-brake
+losses still need their own valid histories; no unexecuted brake is invented.
+Public recovery after electrical restoration, later terminal physical
+boundaries, and broader navigation recovery remain separate work. An
+unsupported causal cut can still pause time defensively.

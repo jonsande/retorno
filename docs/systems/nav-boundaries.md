@@ -393,3 +393,18 @@ possible only if the proposed interval does not wear engines below 15%.
 Unresolved earlier and deferred cuts still reject the whole interval. The
 public navigation path and the strict engine classifier are unchanged; see
 [navigation segments](nav-physics.md) for the receipt and preparation contract.
+
+## PT002-03 operational propulsion boundary
+
+An effective electrical loss of braking capacity is an operational boundary,
+not an engine-integrity crossing at 15%. At a zero-time power regulation at
+braking entry, the productive engine records the actual load shed and uses its
+existing pending-inertia transition. A loss found at a completed braking
+interval uses the same transition. When entry regulation confirms the loss,
+the physical selector chooses the first inertial cut within one ordinary
+one-second tick so hibernation observes the emergency
+before a longer interval is spent. Braking without an immediate electrical
+limit uses the existing transaction without an additional full-state probe.
+The physical selector remains a forecast; unsupported earlier or deferred
+limits still reject the containing transaction.
+See [navigation physics](nav-physics.md) for the implemented scope and limits.

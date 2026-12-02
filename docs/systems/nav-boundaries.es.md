@@ -235,6 +235,23 @@ público lo crea. En 01B3C, `Engine.tick()` lanzaba una excepción antes de
 modificar el estado. El adaptador inercial restringido de 01B3G se describe en
 [segmentos físicos](nav-physics.es.md).
 
+## PT002-03: frontera propulsiva operativa
+
+Una pérdida eléctrica efectiva de capacidad de frenado es una frontera
+operativa, no un cruce de integridad de motores al 15 %. Durante una regulación
+de tiempo cero al comenzar un frenado, el motor productivo registra el
+deslastre real y usa su transición pendiente a inercia ya existente. Una
+pérdida detectada al terminar un intervalo de frenado usa la misma transición.
+Cuando la pérdida se confirma al entrar, el selector físico elige el primer
+corte inercial dentro de un tick ordinario de un segundo. Así la hibernación
+observa la emergencia antes de consumir un intervalo largo. El frenado sin
+límite eléctrico inmediato utiliza la transacción existente sin una segunda
+copia completa del estado. El selector físico sigue siendo una previsión; los
+límites anteriores o diferidos no soportados aún rechazan la transacción que
+los contiene. Véase
+[física de navegación](nav-physics.es.md) para el alcance implementado y sus
+límites.
+
 ## Estado propulsivo interno de 01B3H-A
 
 Las afirmaciones anteriores de 01B3C y 01B3F reflejan aquellas fases.

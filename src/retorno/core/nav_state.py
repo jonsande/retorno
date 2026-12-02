@@ -149,10 +149,19 @@ class InertialContinuation:
         elapsed = coast.start.galactic_s - cut.galactic_s
         expected_distance = cut.distance_m + LIGHT_SPEED_M_S * cut.beta * elapsed
         expected_proper = cut.proper_s + elapsed * math.sqrt((1 - cut.beta) * (1 + cut.beta))
+        # Consecutive inertial segments retain their exact shared endpoints.
+        # Repeated additions at large absolute clocks accumulate rounding when
+        # compared later with a single multiplication from the original cut.
+        # Bound only that accumulated representational error, not a physical
+        # propulsion or arrival decision.
+        distance_roundoff = max(1.0, 64 * math.ulp(max(1.0, expected_distance)),
+                                4 * elapsed * math.ulp(max(1.0, expected_distance)))
+        proper_roundoff = max(1e-6, 64 * math.ulp(max(1.0, expected_proper)),
+                              4 * elapsed * math.ulp(max(1.0, expected_proper)))
         if (abs(coast.start.distance_m - expected_distance)
-                > max(1.0, 64 * math.ulp(max(1.0, expected_distance)))
+                > distance_roundoff
                 or abs(coast.start.proper_s - expected_proper)
-                > max(1e-6, 64 * math.ulp(max(1.0, expected_proper)))):
+                > proper_roundoff):
             raise ValueError("inertial continuation is discontinuous from its braking cut")
         nominal = self.nominal_plan
         replacement = self.braking_substitution

@@ -48,6 +48,19 @@ not a current implementation specification. Technical owners are indexed in
 
 ## Open playtest issues and design directions
 
+PT002-03: a private copy of the real post-wake save reproduced a zero-time
+`power_core` load shed at 10% SoC while nominal braking was active. The old
+physical transaction rejected propulsion and rolled the shed and its event
+back, causing the automatic block. The localized braking transition now
+commits that electrical loss, invalidates the nominal plan, continues by
+inertia, and wakes hibernation as an emergency without pausing automatic time.
+Warnings distinguish the loss, inability to stop with immediately restored
+previous braking, and actual destination crossing. The invalid nominal ETA
+is hidden. A directed regression and real-copy continuation are recorded in
+the PT002-03 delivery; the general suite was not run. Electrical restoration
+and public recovery, other maneuver loss histories, and later causal or
+survival boundaries remain pending. See [navigation physics](../systems/nav-physics.md).
+
 PT002-01: the first real PLAYTEST-002 PROLOGUE launch stopped at G/P/B=0.
 Diagnosis and correction are recorded in [ordinary causal advance](../systems/ordinary-causal-advance.md).
 The productive first tick and Textual automatic continuation now pass focused

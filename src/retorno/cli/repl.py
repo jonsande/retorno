@@ -1498,6 +1498,27 @@ def render_events(state, events, origin_override: str | None = None) -> None:
             else:
                 origin_tag = "CMD"
         sev = e.severity.value.upper()
+        if e.type in {EventType.PROPULSION_LOST,
+                      EventType.BRAKING_DISTANCE_INSUFFICIENT,
+                      EventType.DESTINATION_OVERSHOT}:
+            messages = {
+                EventType.PROPULSION_LOST: {
+                    "en": "Braking propulsion lost. Continuing by inertia; the arrival plan is invalid.",
+                    "es": "Propulsión de frenado perdida. Continuación por inercia; el plan de llegada ya no es válido.",
+                },
+                EventType.BRAKING_DISTANCE_INSUFFICIENT: {
+                    "en": "Remaining distance is insufficient to stop at the destination, even if the previous braking capability returns immediately.",
+                    "es": "La distancia restante no permite detenerse en el destino, aunque se recupere inmediatamente la capacidad de frenado anterior.",
+                },
+                EventType.DESTINATION_OVERSHOT: {
+                    "en": "Destination passed at positive speed. Inertial travel continues.",
+                    "es": "Destino sobrepasado con velocidad positiva. La navegación por inercia continúa.",
+                },
+            }
+            locale = state.os.locale.value
+            print(f"[{origin_tag}] [{sev}] {e.type.value} :: "
+                  + messages[e.type].get(locale, messages[e.type]["en"]))
+            continue
         if e.type == EventType.ENGINE_SPEED_SET:
             template = _ENGINE_SPEED_MESSAGES[e.type.value][state.os.locale.value]
             print(f"[{origin_tag}] [{sev}] " + template.format_map(SafeDict(e.data)))
@@ -6881,6 +6902,9 @@ def _hibernate_interrupt_reason(state, step_events: list[Event], wake_on_low_bat
         reason = state.os.terminal_reason or "terminal"
         return f"terminal:{reason}"
 
+    if any(event.type == EventType.PROPULSION_LOST for event in step_events):
+        return "propulsion_lost"
+
     for event in step_events:
         if event.type == EventType.PHYSICAL_STOPPED:
             return "physical_stopped"
@@ -7164,7 +7188,7 @@ def _execute_hibernate(loop, years: float, wake_on_low_battery: bool = False,
                            and not unresolved)
     filtered = [pair for pair in step_events if pair[1].severity == Severity.CRITICAL
                 or pair[1].type in {EventType.ARRIVED, EventType.PHYSICAL_STOPPED,
-                                    EventType.SYSTEM_STATE_CHANGED}]
+                                    EventType.SYSTEM_STATE_CHANGED, EventType.PROPULSION_LOST}]
     events_to_render.extend(filtered)
     recovery_events: list[Event] = []
     with loop.with_lock() as locked_state:
@@ -7230,6 +7254,11 @@ def _render_hibernate_result(loop, result: HibernateRunResult) -> None:
                     msg = {
                         "en": "Hibernation interrupted: the ship stopped outside the destination",
                         "es": "Hibernación interrumpida: la nave se detuvo fuera del destino",
+                    }
+                elif result.wake_reason == "propulsion_lost":
+                    msg = {
+                        "en": "Hibernation interrupted: braking propulsion lost; the ship continues by inertia",
+                        "es": "Hibernación interrumpida: propulsión de frenado perdida; la nave continúa por inercia",
                     }
                 elif result.wake_reason.startswith("emergency:"):
                     detail = result.wake_reason.split(":", 1)[1]

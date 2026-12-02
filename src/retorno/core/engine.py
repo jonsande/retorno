@@ -24,7 +24,7 @@ from retorno.core.nav_electricity import (battery_energy_after, power_quality_co
                                          invalidation_reasons)
 from retorno.core.drone_charging import decide_drone_charging
 from retorno.core.nav_physics import (MotionSegment, MotionState, TravelPlan, accelerate_to, append_segment,
-                                      brake_to_stop, coast_for, light_years_to_metres,
+                                      brake_to_stop, braking_profile, coast_for, light_years_to_metres,
                                       plan_travel, proper_time_in_segment,
                                       proper_time_between_segment, sample_segment)
 from retorno.core.nav_state import (PhysicalTransitState, PropulsionAuthorization,
@@ -281,7 +281,15 @@ class Engine:
             with universe_rules_transaction():
                 staged = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
                 physical = staged.ship.physical_transit
-                if physical.pending_transition == "safety_brake":
+                loss_events = self._braking_power_loss_at_entry(staged) if (
+                    physical.intent == "brake" and physical.pending_transition is None
+                    and physical.inertial_continuation is None
+                    and physical.recovery_execution is None
+                    and not staged.jobs.active_job_ids) else []
+                physical = staged.ship.physical_transit
+                if loss_events:
+                    events = loss_events + self._tick_inertial(staged, dt)
+                elif physical.pending_transition == "safety_brake":
                     events = self._tick_safety_braking(staged, dt)
                 elif (physical.pending_transition == "inertia"
                       or physical.inertial_continuation is not None):
@@ -319,6 +327,43 @@ class Engine:
                 return False
         return (acceleration_available(ship) if intent == "accelerate"
                 else braking_available(ship))
+
+    def _braking_power_loss_at_entry(self, state: GameState) -> list[Event]:
+        """Resolve an actual zero-time electrical loss before a paid brake moves."""
+        if not self._physical_propulsion_available(state, "brake"):
+            return []  # An already invalid persisted state is not a new electrical event.
+        # A normal brake has no immediate electrical regulation. Its ordinary
+        # physical prelude will integrate power on the existing transaction.
+        snapshot = capture_power_snapshot(
+            state, self._compute_p_gen(state), self._compute_load_kw(state))
+        if not any(limit.time_s == 0 for limit in power_limits(snapshot)):
+            return []
+        probe = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
+        probe.ship.power.p_gen_kw = self._compute_p_gen(probe)
+        electrical = self._integrate_power_interval(probe, 0.0)
+        if self._physical_propulsion_available(probe, "brake"):
+            return []
+        if not electrical or not any(e.data.get("cause") == "load_shed" for e in electrical):
+            return []
+        physical = probe.ship.physical_transit
+        assert physical is not None
+        if physical.motion.beta <= 0:
+            raise RuntimeError("braking power loss has no residual physical motion")
+        nominal = physical.nominal_plan
+        probe.ship.physical_transit = replace(
+            physical, pending_transition="inertia", replan_required=True,
+            nominal_plan=replace(nominal, invalidated=True) if nominal is not None else None,
+        )
+        event = self._make_event(
+            probe, EventType.PROPULSION_LOST, Severity.CRITICAL,
+            SourceRef(kind="ship", id=probe.ship.ship_id),
+            "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
+            data={"cause": "electrical", "destination_id": physical.original_destination_id},
+        )
+        for item in (*electrical, event):
+            self._record_event(probe.events, item)
+        self._commit_physical_state(state, probe)
+        return [*electrical, event]
 
     @staticmethod
     def _recovery_jobs_pending(state: GameState) -> bool:
@@ -1217,6 +1262,19 @@ class Engine:
         physical = state.ship.physical_transit
         if physical is None:
             return horizon_s
+        if (physical.intent == "brake" and physical.pending_transition is None
+                and physical.inertial_continuation is None
+                and physical.recovery_execution is None
+                and not state.jobs.active_job_ids):
+            # A zero-time electrical loss invalidates the powered forecast.
+            # Forecast the resulting inertia for at most one ordinary tick so
+            # hibernation sees the emergency before paying a long coast.
+            snapshot = capture_power_snapshot(
+                state, self._compute_p_gen(state), self._compute_load_kw(state))
+            if any(limit.time_s == 0 for limit in power_limits(snapshot)):
+                probe = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
+                if self._braking_power_loss_at_entry(probe):
+                    return self.next_physical_step(probe, min(horizon_s, 1.0))
         if (physical.pending_transition is None
                 and physical.inertial_continuation is None
                 and not state.jobs.active_job_ids):
@@ -1770,6 +1828,43 @@ class Engine:
         events.extend(self._apply_critical_system_consequences(staged, dt))
         events.extend(self._update_alerts(staged, after.load_kw, after.generation_kw,
                                           staged.ship.power.power_quality))
+        active_after = staged.ship.physical_transit
+        assert active_after is not None
+        if (physical.intent == "brake" and inertia is None and recovery is None
+                and end.beta > 0 and active_after.pending_transition is None
+                and not self._physical_propulsion_available(staged, "brake")):
+            paid = active_after.nominal_plan
+            staged.ship.physical_transit = replace(
+                active_after, pending_transition="inertia", replan_required=True,
+                nominal_plan=replace(paid, invalidated=True) if paid is not None else None,
+            )
+            events.append(self._make_event(
+                staged, EventType.PROPULSION_LOST, Severity.CRITICAL,
+                SourceRef(kind="ship", id=staged.ship.ship_id),
+                "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
+                data={"cause": "operational", "destination_id": physical.original_destination_id},
+            ))
+        if inertia is not None and end.beta > 0:
+            route_remaining_before = route_m - now.distance_m
+            route_remaining_after = route_m - end.distance_m
+            stopping_m = braking_profile(
+                end.beta, abs(inertia.interrupted_segment.proper_acceleration_m_s2)).distance_m
+            diagnostic_resolution_m = 4 * math.ulp(max(route_m, stopping_m))
+            if (route_remaining_before + diagnostic_resolution_m >= stopping_m
+                    and route_remaining_after < stopping_m - diagnostic_resolution_m):
+                events.append(self._make_event(
+                    staged, EventType.BRAKING_DISTANCE_INSUFFICIENT, Severity.CRITICAL,
+                    SourceRef(kind="ship", id=staged.ship.ship_id),
+                    "Even immediate restoration of the previous braking capability cannot stop at the destination",
+                    data={"destination_id": physical.original_destination_id},
+                ))
+            if route_remaining_before >= 0 > route_remaining_after:
+                events.append(self._make_event(
+                    staged, EventType.DESTINATION_OVERSHOT, Severity.CRITICAL,
+                    SourceRef(kind="ship", id=staged.ship.ship_id),
+                    "Destination passed at positive speed; inertial travel continues",
+                    data={"destination_id": physical.original_destination_id},
+                ))
         from retorno.core.structural_recovery import advance_recovery_plans
         advance_recovery_plans(staged)
         events.extend(retry_radio_opportunities(staged))

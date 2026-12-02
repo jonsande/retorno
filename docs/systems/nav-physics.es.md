@@ -1113,3 +1113,44 @@ Quedan fuera de esta fase llegada pública, waypoints de detención, destinos
 nuevos, aceleración durante el tránsito y recuperación automática sucesiva.
 El siguiente bloque de navegación tratará llegada física, sobrepaso y
 waypoint de detención.
+
+## PT002-03: pérdida de propulsión de frenado y continuación de emergencia
+
+**Diseño aprobado.** La pérdida efectiva de propulsión durante una maniobra
+necesaria cambia la nave a inercia desde su posición y velocidad reales. La
+hibernación despierta a la tripulación cuando la pérdida impide una maniobra
+necesaria o compromete el plan de viaje; una interrupción transitoria en
+crucero no exige por sí sola el despertar. El tiempo automático continúa tras
+una emergencia legítima, mientras los fallos técnicos genuinos y las reglas
+terminales y de supervivencia existentes conservan la pausa defensiva. Avisos
+diferenciados indican pérdida de propulsión y movimiento inercial, plan de
+llegada invalidado, distancia insuficiente para detenerse aun recuperando de
+inmediato el frenado anterior y sobrepaso efectivo del destino. No se muestra
+una ETA nominal inválida. El combustible pagado y las autorizaciones de
+maniobra siguen consumidos; no se presupone recuperación gratuita ni
+reanudación automática del frenado.
+
+**Implementado en PT002-03.** Al comienzo de un frenado nominal o pagado de
+forma independiente, una regulación eléctrica de tiempo cero que desconecta
+la alimentación propulsiva invalida el plan y entra en la vía existente
+`pending_transition="inertia"`. Los efectos eléctricos, el aviso y el tramo
+inercial posterior se confirman juntos. Una pérdida detectada al terminar un
+intervalo de frenado usa la misma transición pendiente. La vía inercial actual
+avanza relojes, posición, desgaste, electricidad y radiación sin nuevo cargo de
+combustible; la hibernación reconoce la pérdida como emergencia y restaura la
+configuración previa del tiempo automático. El estado físico oculta la ETA
+nominal invalidada. Durante la inercia, los avisos de distancia de frenado y
+cruce del destino se emiten en sus primeros cruces respectivos. La comparación
+de frenado supone la recuperación inmediata de la desaceleración demostrada
+anteriormente y no declara irreversible el sobrepaso. La validación del
+historial inercial admite un error acumulado y acotado de suma en coma flotante
+con relojes absolutos grandes, mientras los extremos de tramos adyacentes
+siguen siendo continuos.
+
+**Límites pendientes.** La nueva transición en tiempo cero se limita al
+frenado sin trabajos activos ni ejecución de recuperación. Las pérdidas
+durante aceleración y la transición de crucero a frenado necesitan historiales
+propios válidos; no se inventa un frenado no ejecutado. La recuperación pública
+tras restaurar la electricidad, los límites físicos terminales posteriores y
+la navegación de recuperación más amplia siguen siendo tareas separadas. Un
+corte causal no soportado todavía puede pausar el tiempo defensivamente.
