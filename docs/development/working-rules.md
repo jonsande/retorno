@@ -48,6 +48,16 @@ The coherence of the simulated universe must not be confused with the exhaustive
 - Weigh the development, maintenance, validation and execution cost of each solution against its contribution to the game.
 - Before expanding the simulation architecture to solve a complex technical problem, consider whether a legitimate simplification of the rules can resolve it.
 
+### Numerical sufficiency and playable robustness
+
+Require only the numerical precision needed to preserve mechanical coherence and meaningful consequences for the player. Greater precision being available does not make it a required guarantee. Distinguish storage, calculation, presentation and validation precision: retaining available floating-point precision internally does not require independent calculations to agree to the last decimal place.
+
+Bounded, negligible discrepancies with no meaningful gameplay consequences may be tolerated, reconciled or absorbed by consistent rules. For example, 78% versus 78.01% battery charge may be negligible if it causes no relevant later consequence; this is illustrative, not a universal tolerance or a battery contract. Judge each tolerance, approximation and resolution by its units, scale and gameplay consequences. A small relative difference may matter over decades of elapsed time but be irrelevant for a normalized charge or integrity value. Do not impose one tolerance across all quantities.
+
+Check for accumulated error, material creation or loss of resources, exploits, operational transitions and thresholds, survival and system availability, differences between time scales, causal dependencies, and sensitivity to tick frequency or partitioning. Avoid indiscriminate rounding that erases small consumption, creates bias or makes results depend on update frequency.
+
+Preserve causal coherence without demanding exhaustive mathematical exactness. Reserve technical blockers for inconsistencies that cannot be resolved safely, rather than negligible numerical discrepancies. For recoverable discrepancies, first consider justified tolerances, reconciliation, reevaluation or unambiguous threshold rules; do not use them to conceal material inconsistencies. Favor robustness, simplicity, maintainability, performance and continuity of play over mathematical exactness without gameplay relevance. Justify and seek approval for any solution that changes an approved simulation contract.
+
 **Evaluating complexity**
 
 Before proposing a major architectural change, answer these questions:

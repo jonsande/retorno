@@ -13,9 +13,11 @@ Los contratos pueden establecer aproximaciones, abstracciones, discretizaciones 
 
 Las garantías deben evaluarse conforme a la resolución y las reglas de simulación aprobadas, no conforme a una exigencia de exactitud matemática absoluta.
 
+Interpretar las garantías numéricas con la precisión que cada mecánica necesita para producir resultados coherentes y relevantes; la precisión de almacenamiento por sí sola no determina la de validación. Las discrepancias despreciables pueden resolverse de forma consistente cuando no puedan acumularse hasta producir cambios materiales de recursos, exploits, decisiones incorrectas en umbrales o diferencias causales. Documentar las tolerancias concretas y las reglas de resolución en la especificación propietaria de cada subsistema, con sus unidades, escala y justificación jugable; este índice no establece una tolerancia universal.
+
 Este principio no autoriza a debilitar unilateralmente los contratos existentes. Las modificaciones de sus garantías requieren una justificación y una decisión de diseño aprobada.
 
-Véanse los principios de diseño de [working-rules.es.md](working-rules.es.md).
+Véase la formulación completa del principio de suficiencia numérica en [working-rules.es.md](working-rules.es.md).
 
 ## Contratos e invariantes
 

@@ -49,6 +49,16 @@ La coherencia del universo simulado no debe confundirse con la exhaustividad ni 
 - Valorar el coste de desarrollo, mantenimiento, validación y ejecución de cada solución en relación con su aportación al videojuego.
 - Ante un problema técnico complejo, considerar primero si puede resolverse mediante una simplificación legítima de las reglas antes de ampliar la arquitectura de la simulación.
 
+### Suficiencia numérica y robustez jugable
+
+Exigir solo la precisión numérica necesaria para preservar la coherencia de las mecánicas y las consecuencias relevantes para el jugador. Que exista mayor precisión disponible no la convierte en una garantía exigible. Distinguir entre precisión de almacenamiento, cálculo, presentación y validación: conservar internamente la precisión disponible de la coma flotante no obliga a que cálculos independientes coincidan hasta el último decimal.
+
+Las discrepancias despreciables, acotadas y sin consecuencias jugables relevantes pueden tolerarse, reconciliarse o asimilarse mediante reglas consistentes. Por ejemplo, una batería al 78 % frente a otra al 78,01 % puede presentar una diferencia despreciable si no causa consecuencias posteriores relevantes; es un ejemplo ilustrativo, no una tolerancia universal ni un contrato de baterías. Justificar cada tolerancia, aproximación y resolución por sus unidades, escala y consecuencias jugables. Una diferencia relativa pequeña puede importar en décadas de tiempo transcurrido y ser irrelevante en una magnitud normalizada de carga o integridad. No imponer una tolerancia única a todas las magnitudes.
+
+Comprobar errores acumulativos, creación o desaparición material de recursos, exploits, transiciones operativas y umbrales, supervivencia y disponibilidad de sistemas, diferencias entre escalas temporales, dependencias causales y sensibilidad a la frecuencia o partición de los ticks. Evitar redondeos indiscriminados que eliminen consumos pequeños, generen sesgos o hagan depender el resultado de la frecuencia de actualización.
+
+Preservar la coherencia causal sin exigir exactitud matemática exhaustiva. Reservar los bloqueos técnicos para incoherencias que no puedan resolverse de forma segura, no para discrepancias numéricas despreciables. Ante discrepancias recuperables, considerar primero tolerancias justificadas, reconciliaciones, reevaluaciones o reglas inequívocas de resolución de umbrales; no utilizarlas para ocultar incoherencias materiales. Priorizar robustez, sencillez, mantenibilidad, rendimiento y continuidad de la experiencia de juego frente a exactitud matemática sin relevancia jugable. Justificar y solicitar aprobación para toda solución que modifique un contrato de simulación aprobado.
+
 **Evaluación de la complejidad**
 
 Antes de proponer una modificación arquitectónica importante, responder a las siguientes preguntas:

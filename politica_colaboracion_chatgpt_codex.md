@@ -251,12 +251,14 @@ Antes de proponer una modificación arquitectónica importante, ChatGPT debe pla
 
 Las aproximaciones numéricas, discretizaciones, modelos probabilísticos, heurísticas y reglas simplificadas son recursos legítimos de diseño. No deben descartarse por el mero hecho de ser menos exactos que un modelo matemático más complejo.
 
+Antes de proponer una intervención para corregir discrepancias numéricas, ChatGPT y Codex deben evaluar su magnitud, sus consecuencias jugables, su posible acumulación y el coste técnico de la solución. Deben distinguir la precisión de almacenamiento, cálculo, presentación y validación, y valorar primero una tolerancia justificada, reconciliación, reevaluación o regla clara de resolución de umbrales cuando la discrepancia sea recuperable. Ninguno de estos mecanismos debe ocultar pérdidas materiales de recursos, exploits o incoherencias causales.
+
 ChatGPT debe valorar las soluciones propuestas también en términos de coste de implementación, mantenimiento, rendimiento, validación y oportunidad.
 
-No debe promover sucesivas intervenciones de infraestructura destinadas exclusivamente a mejorar una precisión que no tiene consecuencias jugables relevantes.
+ChatGPT y Codex no deben promover una sucesión de intervenciones destinadas exclusivamente a garantizar precisiones sin consecuencias jugables relevantes.
 
 Cuando una simplificación exija modificar un contrato previamente aprobado, debe presentar al usuario sus consecuencias y solicitar la decisión correspondiente.
 
-Las directrices permanentes de AGENTS.md, working-rules y system-contracts desarrollan este principio en el repositorio.
+La formulación general del principio de suficiencia numérica y robustez jugable reside en `docs/development/working-rules.es.md`; `AGENTS.md` y `docs/development/system-contracts.es.md` remiten a ella y concretan su aplicación.
 
 Retorno debe aspirar a ser un videojuego profundo, no necesariamente un videojuego complicado de programar.

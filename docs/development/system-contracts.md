@@ -13,9 +13,11 @@ Contracts may define explicit approximations, abstractions, discretizations and 
 
 Guarantees must be evaluated according to the approved simulation resolution and rules, not a requirement for absolute mathematical exactness.
 
+Interpret numerical guarantees at the precision each mechanic needs for coherent, meaningful outcomes; storage precision alone does not set validation precision. Negligible discrepancies may be resolved consistently when they cannot accumulate into material resource changes, exploits, incorrect threshold decisions or causal differences. Document concrete tolerances and resolution rules in each subsystem's owning specification, with their units, scale and gameplay justification; this index sets no universal tolerance.
+
 This principle does not authorize unilateral weakening of existing contracts. Changes to their guarantees require justification and an approved design decision.
 
-See the design principles in [working-rules.md](working-rules.md).
+See the full numerical sufficiency principle in [working-rules.md](working-rules.md).
 
 ## Contracts and invariants
 

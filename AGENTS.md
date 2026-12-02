@@ -22,3 +22,5 @@ that exceeds the authorized scope. Do not rerun still-valid tests. Keep normal
 UI diegetic and internal diagnostics behind debug mode.
 
 Prioritize gameplay depth and world coherence over simulation complexity and mathematical precision. Prefer the simplest model that preserves meaningful gameplay consequences. Consider justified abstractions and approximations before expanding the simulation architecture. Follow the design principles in `docs/development/working-rules.md`.
+
+Apply the numerical sufficiency principle in `docs/development/working-rules.md`: require precision according to each mechanic's meaningful gameplay consequences, and assess numerical discrepancies before treating them as blockers.
