@@ -437,3 +437,17 @@ El movimiento físico propulsivo continúa protegido. El primer intervalo
 inercial productivo interno usa estas predicciones solo si no hay cortes
 anteriores ni límites diferidos sin resolver; véanse
 [segmentos físicos](nav-physics.es.md).
+
+## D2B2-A: cortes interiores de drones durante la inercia
+
+El selector físico reutiliza ahora los límites ordinarios en G de batería
+baja, agotamiento y reserva de retorno de drones desplegados, así como la
+misma integral radiológica espacial para dosis, descontaminación en bahía y
+umbrales de integridad y retorno. La finalización y el fallo de emergencia de
+trabajos siguen siendo cortes del scheduler productivo. El movimiento físico
+y el intervalo previo de electricidad, radiación y desgaste se resuelven antes
+de los efectos de trabajos vencidos; al resolver se comprueba de nuevo la
+reserva del dron. Estos cortes permiten trabajo interior ordinario durante la
+inercia sin cambiar sus dominios temporales ni añadir otro scheduler. Los
+demás cortes físicos no soportados aún se rechazan atómicamente; véase
+[física de navegación](nav-physics.es.md).

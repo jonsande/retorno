@@ -73,3 +73,10 @@ If shutdown and a predicted job completion or failure share the endpoint,
 the elapsed exposure is kept while the discrete job outcome is suppressed.
 B2E uses this coordinator productively for ordinary rest and legacy local
 transit; `_process_jobs()` remains only on the historical reference path.
+
+**Implemented in D2B2-A:** ordinary interior jobs, including emergency drone
+deployment, execute during inertia under these same admission, elapsed
+exposure, failure and resource rules. Operational state and local conditions,
+not galactic-frame speed, govern interior work. The inertial path reuses the
+productive scheduler phases and G-time hazard exposure; it does not add a
+separate job scheduler. See [navigation physics](nav-physics.md).

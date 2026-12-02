@@ -9,7 +9,6 @@ from retorno.config.balance import Balance
 from retorno.core.engine import Engine
 from retorno.core.nav_boundaries import TemporalLimit
 from retorno.core.nav_physics import LIGHT_SPEED_M_S, light_years_to_metres, brake_to_stop
-from retorno.model.drones import DroneLocation, DroneState, DroneStatus
 from retorno.model.events import EventType
 from retorno.model.jobs import JobStatus
 from retorno.model.world import distance_between_nodes_ly
@@ -205,36 +204,17 @@ def test_real_repair_after_destination_overshoot(origin):
     assert save_and_load(game).ship.physical_transit.motion.distance_m > route_m
 
 
-@pytest.mark.parametrize("obstacle", ["wrong_sector", "reserve", "radiation",
-                                      "integrity", "multiple_drones", "multiple_jobs",
-                                      "multiple_queued",
+@pytest.mark.parametrize("obstacle", ["radiation", "integrity",
                                       "power", "deferred_radiation"])
 def test_second_repair_unsupported_boundaries_reject_atomically(obstacle):
     game = second_inertia("coast")
     job = enqueue_repair(game)
     drone = game.ship.drones["D1"]
     context = None
-    if obstacle == "wrong_sector":
-        drone.location = DroneLocation("ship_sector", "WRONG-SECTOR")
-    elif obstacle == "reserve":
-        drone.battery = .05
-    elif obstacle == "radiation":
+    if obstacle == "radiation":
         drone.dose_rad = Balance.DRONE_RAD_DOSE_WARN - .00001
     elif obstacle == "integrity":
         drone.integrity = Balance.DRONE_RECALL_MIN_INTEGRITY + .00000001
-    elif obstacle == "multiple_drones":
-        sector = game.ship.systems["engines"].sector_id
-        game.ship.drones["D2"] = DroneState("D2", "Operator D2", DroneStatus.DEPLOYED,
-                                              DroneLocation("ship_sector", sector))
-    elif obstacle in {"multiple_jobs", "multiple_queued"}:
-        other = deepcopy(job)
-        other.job_id = "SECOND_J2"
-        other.internal_id = "SECOND_JOB_ID"
-        other.status = (JobStatus.RUNNING if obstacle == "multiple_jobs"
-                        else JobStatus.QUEUED)
-        job.status = JobStatus.RUNNING
-        game.jobs.jobs[other.internal_id] = other
-        game.jobs.active_job_ids.append(other.internal_id)
     elif obstacle == "power":
         game.ship.power.e_batt_kwh = game.ship.power.e_batt_max_kwh - .000001
     else:

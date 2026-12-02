@@ -408,3 +408,15 @@ limit uses the existing transaction without an additional full-state probe.
 The physical selector remains a forecast; unsupported earlier or deferred
 limits still reject the containing transaction.
 See [navigation physics](nav-physics.md) for the implemented scope and limits.
+
+## D2B2-A interior drone cuts during inertia
+
+The physical selector now reuses the ordinary G-time limits for deployed-drone
+low battery, depletion and return reserve, and the same spatial radiation
+integral for dose, bay decontamination and integrity/recall thresholds. Job
+completion and emergency-failure candidates remain productive scheduler cuts.
+Physical movement and the preceding electrical, radiation and wear interval
+settle before due job effects; the drone reserve is checked again at resolution.
+These cuts allow ordinary interior work during inertia without changing its
+existing time domains or adding a separate scheduler. Other unsupported
+physical cuts still reject atomically; see [navigation physics](nav-physics.md).

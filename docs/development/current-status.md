@@ -48,6 +48,19 @@ not a current implementation specification. Technical owners are indexed in
 
 ## Open playtest issues and design directions
 
+**D2B2-A implemented:** the inertial path now executes ordinary interior jobs
+through the productive causal scheduler, with shared drone battery, dose,
+integrity and return cuts in the physical selector. A private copy of the
+PT002-03 real save reproduced the original queued `drone deploy! D1` block;
+after the change, D1 deployed, moved to `PWR-A1`, repaired `power_core`, and
+returned to the bay. Public `power on` commands restored `power_core` and
+`energy_distribution`, making braking capacity available again. The ship
+continued inertially at the same beta and fuel balance; no braking recovery
+was claimed. Four new tests and 127 directly related regressions passed in
+focused runs; the general suite was not run. See
+[navigation physics](../systems/nav-physics.md). D2B2-B automatic braking
+recovery remains separate and unimplemented.
+
 PT002-03: a private copy of the real post-wake save reproduced a zero-time
 `power_core` load shed at 10% SoC while nominal braking was active. The old
 physical transaction rejected propulsion and rolled the shed and its event

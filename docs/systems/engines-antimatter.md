@@ -169,3 +169,12 @@ gates, drone bay support and module task restrictions remain in force.
 [Focused tests, balance matrix and sound-enabled Textual walkthrough](../testing/engine-speed-selection-review.md).
 The balance is provisional until capsule economy and maintenance can be evaluated
 in procedural play; no unrelated coefficients were tuned to improve the results.
+
+## Approved D2B2 recovery charging; implementation pending
+
+Restoring braking during an interrupted journey is part of that existing
+journey: it requires no new manual authorization or journey charge. A new
+journey after a real stop has its ordinary fare. The current manual recovery
+APIs and their additional receipts still implement the older contract.
+See [navigation physics](nav-physics.md) for the approved stopping policy and
+D2B2-B boundary; D2B2-A changes no fuel rule.

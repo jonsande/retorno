@@ -664,6 +664,10 @@ posteriores y autorización separada para cualquier empuje nuevo.
 
 ## Reparación causal de motores durante la inercia (NAV-BRAKE-01B3H-C1)
 
+Este apartado conserva la vía histórica C1. D2B2-A, descrito más abajo,
+sustituye para la inercia jugable actual sus límites técnicos de un solo
+trabajo y un solo dron.
+
 La vía inercial interna utiliza ahora las fases productivas del scheduler:
 `_begin_job_interval()`, `_next_job_completion_s()`, `_advance_job_timers()`
 y `_resolve_job_interval()`. En cada límite, los trabajos QUEUED admisibles
@@ -1154,3 +1158,50 @@ propios válidos; no se inventa un frenado no ejecutado. La recuperación públi
 tras restaurar la electricidad, los límites físicos terminales posteriores y
 la navegación de recuperación más amplia siguen siendo tareas separadas. Un
 corte causal no soportado todavía puede pausar el tiempo defensivamente.
+
+## Modelo de navegación D2B2 aprobado y trabajos interiores D2B2-A
+
+El usuario ha aprobado la continuación inercial inmediata tras una pérdida
+efectiva de propulsión durante una maniobra, el despertar de emergencia cuando
+se compromete el viaje y la continuidad del tiempo automático tras ese
+despertar legítimo. Los avisos deben distinguir pérdida propulsiva, llegada
+comprometida, distancia de frenado insuficiente y sobrepaso efectivo. Cuando
+vuelva la capacidad de frenado, el ordenador recuperará automáticamente el
+viaje existente: intentará detenerse en el destino si es posible y, si no,
+frenará hasta detenerse lo más cerca posible. Esta recuperación no exige otra
+autorización manual ni otro cobro por viaje. Tras una detención real puede
+iniciarse un viaje nuevo desde la posición efectiva, con los requisitos
+ordinarios de navegación y su propia tarifa.
+
+Durante el movimiento inercial se aprueban todas las operaciones
+**interiores** ordinarias conforme a sus reglas vigentes de energía, sistemas,
+drones, recursos, localización, permisos y seguridad. El trabajo interior se
+rige por el estado operativo y las condiciones locales, no por la velocidad
+respecto al marco galáctico. Las restricciones específicas de navegación
+necesitan una razón diegética y jugable. Las operaciones exteriores
+que requieren reposo, acoplamiento o proximidad siguen sujetas a esos
+requisitos. El modelo aprobado sustituye para la futura navegación productiva
+los contratos incompatibles de recuperación manual y cobros sucesivos por
+frenado. `RecoveryIntent`, `RecoveryExecution`, los recibos de combustible y
+las API de recuperación manual actuales siguen aplicando el contrato anterior;
+D2B2-A no los modifica. El replanteamiento automático, la reanudación del
+frenado y la revisión de los cobros pertenecen a D2B2-B.
+
+**Implementado en D2B2-A.** La vía inercial prepara, avanza y resuelve los
+trabajos interiores ordinarios mediante las fases causales productivas
+existentes, incluidos efectos de tiempo cero, interrupciones, riesgo de
+emergencia, recursos y colas de un mismo operador. El selector físico comparte
+los cortes ordinarios de batería y retorno de drones desplegados, dosis,
+integridad y descontaminación. Permite despliegue ordinario y de emergencia,
+movimiento interior, reparación de sistemas distintos de engines, retorno y
+trabajos concurrentes con operadores diferentes. Movimiento, electricidad,
+radiación, desgaste y relojes G/P/B continúan durante esos trabajos; ETA y
+exposición al riesgo de trabajos siguen provisionalmente en G. El integrador
+físico resuelve cada trabajo después de su intervalo físico previo y vuelve a
+comprobar la reserva del dron al terminar. Se aplican las reglas vigentes de
+recarga eléctrica y mantenimiento de bahía sin cambios de balance. Una orden
+pública todavía puede fallar o esperar por causas ordinarias como energía,
+chatarra, integridad o batería insuficientes, falta de permiso, operador
+ocupado, localización incorrecta u objetivo exterior incompatible. Los cortes
+físicos no soportados aún pueden detener defensivamente el tiempo. Recuperar
+la capacidad de frenado no reanuda por sí solo la propulsión en D2B2-A.

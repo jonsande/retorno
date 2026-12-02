@@ -46,3 +46,10 @@ inside each selected electrical leg. Its SoC floor and full-drone cuts still
 recompute allocation; endpoint bay shedding changes only later legs. Directed
 tests cover normal and slow charging and the protected 25% reserve. Neither
 the charging equations nor productive physical navigation change.
+
+**Implemented in D2B2-A:** docked drone charging and maintenance during
+inertia follow their existing energy, bay and resource rules. Drone deployment,
+interior movement, repair, recall and recovery likewise have no extra rule
+merely because the ship is coasting. The physical selector now shares the
+ordinary drone cuts. See [navigation physics](nav-physics.md); charging balance
+is unchanged.

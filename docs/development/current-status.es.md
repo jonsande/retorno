@@ -51,6 +51,20 @@ especificación vigente. Los documentos técnicos propietarios están en
 
 ## Incidencias abiertas y direcciones de diseño
 
+**D2B2-A implementado:** la vía inercial ejecuta ahora trabajos interiores
+ordinarios mediante el scheduler causal productivo y comparte con el selector
+físico los cortes de batería, dosis, integridad y retorno de drones. Una copia
+privada de la partida real PT002-03 reprodujo el bloqueo original de
+`drone deploy! D1` en cola; tras el cambio, D1 se desplegó, se desplazó a
+`PWR-A1`, reparó `power_core` y volvió a la bahía. Los comandos públicos
+`power on` reactivaron `power_core` y `energy_distribution`, con lo que volvió
+a existir capacidad de frenado. La nave continuó por inercia con la misma beta
+y el mismo combustible; no se afirma recuperación del frenado. Pasaron cuatro
+pruebas nuevas y 127 regresiones directamente relacionadas en ejecuciones
+dirigidas; no se ejecutó la suite general. Véase
+[física de navegación](../systems/nav-physics.es.md). La recuperación automática
+de frenado D2B2-B sigue separada y sin implementar.
+
 PT002-03: una copia privada de la partida real posterior al despertar reprodujo
 un deslastre de `power_core` en tiempo cero con SoC del 10 % durante el frenado
 nominal. La antigua transacción física rechazaba la propulsión y revertía el

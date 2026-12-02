@@ -79,3 +79,11 @@ Si el apagado coincide con una finalización o fallo previsto de un trabajo,
 se conserva la exposición transcurrida y se omite el efecto discreto del
 trabajo. B2E usa productivamente este coordinador en reposo y tránsito local
 legado; `_process_jobs()` queda solo en la vía histórica de referencia.
+
+**Implementado en D2B2-A:** los trabajos interiores ordinarios, incluido el
+despliegue de emergencia de drones, se ejecutan durante la inercia con estas
+mismas reglas de admisión, exposición transcurrida, fallo y recursos. El estado
+operativo y las condiciones locales, no la velocidad galáctica, rigen el
+trabajo interior. La vía inercial reutiliza las fases productivas del scheduler
+y la exposición al riesgo en G; no añade otro planificador de trabajos. Véase
+[física de navegación](nav-physics.es.md).

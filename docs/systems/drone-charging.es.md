@@ -49,3 +49,10 @@ batería de dron llena siguen recalculando la asignación; un deslastre de bahí
 en el extremo solo modifica tramos posteriores. Las pruebas dirigidas cubren
 recarga normal y lenta y reserva protegida del 25 %. No cambian las ecuaciones
 de recarga ni la navegación física productiva.
+
+**Implementado en D2B2-A:** la recarga y el mantenimiento de drones
+acoplados durante la inercia siguen sus reglas vigentes de energía, bahía y
+recursos. El despliegue, movimiento interior, reparación, retorno y recuperación
+de drones tampoco tienen una regla adicional por la mera inercia. El selector
+físico comparte ahora los cortes ordinarios de drones. Véase
+[física de navegación](nav-physics.es.md); el balance de recarga no cambia.

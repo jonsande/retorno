@@ -629,6 +629,9 @@ warnings require later work and separate authorization for any new thrust.
 
 ## Causal engine repair during inertia (NAV-BRAKE-01B3H-C1)
 
+This section records the historical C1 slice. D2B2-A below replaces its
+one-job and one-drone technical restrictions for current inertial play.
+
 The internal inertial path now uses the productive job scheduler's
 `_begin_job_interval()`, `_next_job_completion_s()`, `_advance_job_timers()`,
 and `_resolve_job_interval()` phases. At each boundary, eligible QUEUED jobs
@@ -1085,3 +1088,45 @@ losses still need their own valid histories; no unexecuted brake is invented.
 Public recovery after electrical restoration, later terminal physical
 boundaries, and broader navigation recovery remain separate work. An
 unsupported causal cut can still pause time defensively.
+
+## Approved D2B2 navigation model and D2B2-A interior work
+
+The player has approved immediate inertial continuation after effective loss
+of propulsion during a maneuver, emergency wake when a journey is compromised,
+and continued automatic time after a legitimate wake. Warnings must distinguish
+propulsion loss, compromised arrival, insufficient braking distance, and actual
+overshoot. Once braking capacity returns, the computer should automatically
+recover the existing journey: stop at its destination if possible, otherwise
+brake to a stop as close as possible. This recovery requires neither another
+manual authorization nor another journey charge. After a real stop, a new
+journey may start from the actual position under ordinary navigation rules and
+with its own fare.
+
+All ordinary **interior** operations are approved during inertial movement
+under their existing power, system, drone, resource, location, permission, and
+safety rules. Interior work is governed by operational state and local
+conditions, not speed relative to the galactic frame. Navigation-specific
+restrictions need a diegetic and playable reason. External operations requiring
+rest, docking, or proximity remain subject to those requirements. The approved model supersedes incompatible
+manual-recovery and repeated-braking-charge contracts for future productive
+navigation. Existing `RecoveryIntent`, `RecoveryExecution`, fuel receipts,
+and manual recovery APIs still implement the earlier contract; D2B2-A does not
+change them. Automatic replanning, braking resumption, and revised charging
+belong to D2B2-B.
+
+**Implemented in D2B2-A.** The inertial path prepares, advances and resolves
+ordinary interior jobs through the existing productive causal phases, including
+zero-time outcomes, interruption, emergency risk, resource accounting and
+same-owner queuing. The physical selector shares the ordinary deployed-drone
+battery/return and dose/integrity/decontamination cuts. It permits ordinary
+and emergency deployment, interior movement, repairs of systems other than
+engines, recall, and concurrent jobs with distinct operators. Physical motion,
+electricity, radiation, wear and G/P/B clocks continue across those jobs;
+existing job ETA and hazard exposure remain provisionally in G. The physical
+integrator resolves a job after its preceding physical interval and rechecks
+drone reserve at completion. Existing electrical charging and bay maintenance
+rules apply without balance changes. A public order can still fail or wait for
+ordinary reasons such as insufficient power, scrap, integrity or battery,
+missing permission, a busy owner, location mismatch, or an unsupported exterior
+target. Unsupported physical cuts can still stop time defensively. Restored
+braking capability alone does not resume propulsion in D2B2-A.

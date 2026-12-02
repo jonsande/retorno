@@ -169,20 +169,15 @@ def test_queued_repair_activates_before_power_forecast_and_finishes_once():
     assert game.jobs.jobs[job.internal_id].eta_s == pytest.approx(job.eta_s - 1)
 
 
-@pytest.mark.parametrize("obstacle", ["wrong_sector", "reserve", "drone_radiation", "drone_integrity"])
-def test_operator_or_drone_boundary_rejects_atomically(obstacle):
+@pytest.mark.parametrize("obstacle", ["drone_radiation", "drone_integrity"])
+def test_unresolved_drone_boundary_rejects_atomically(obstacle):
     game = repairable_inertia()
     enqueue_repair(game)
     drone = game.ship.drones["D1"]
-    if obstacle == "wrong_sector":
-        drone.location = DroneLocation("ship_sector", "WRONG-SECTOR")
-    elif obstacle == "reserve":
-        drone.battery = .05
+    if obstacle == "drone_radiation":
+        drone.dose_rad = Balance.DRONE_RAD_DOSE_WARN - .00001
     else:
-        if obstacle == "drone_radiation":
-            drone.dose_rad = Balance.DRONE_RAD_DOSE_WARN - .00001
-        else:
-            drone.integrity = Balance.DRONE_RECALL_MIN_INTEGRITY + .00000001
+        drone.integrity = Balance.DRONE_RECALL_MIN_INTEGRITY + .00000001
     before = pickle.dumps(game)
     with pytest.raises(RuntimeError):
         Engine().tick(game, 1)
@@ -212,22 +207,23 @@ def test_ship_radiation_uncertainty_rejects_repair_tick_atomically():
     assert pickle.dumps(game) == before
 
 
-@pytest.mark.parametrize("same_eta", [False, True])
-def test_concurrent_repairs_reject_without_advancing_either_job(same_eta):
+@pytest.mark.parametrize("obstacle", ["wrong_sector", "reserve"])
+def test_operator_interruption_uses_ordinary_job_outcome(obstacle):
     game = repairable_inertia()
-    first = enqueue_repair(game)
-    second = deepcopy(first)
-    second.job_id = "J2"
-    second.internal_id = "JOB2"
-    second.status = JobStatus.RUNNING
-    second.eta_s = first.eta_s if same_eta else first.eta_s + 5
-    first.status = JobStatus.RUNNING
-    game.jobs.jobs[second.internal_id] = second
-    game.jobs.active_job_ids.append(second.internal_id)
-    before = pickle.dumps(game)
-    with pytest.raises(RuntimeError, match="one eligible repair interval"):
-        Engine().tick(game, 1)
-    assert pickle.dumps(game) == before
+    job = enqueue_repair(game)
+    before = game.ship.physical_transit.motion.distance_m
+    if obstacle == "wrong_sector":
+        game.ship.drones["D1"].location = DroneLocation("ship_sector", "WRONG-SECTOR")
+    else:
+        game.ship.drones["D1"].battery = .05
+    events = Engine().tick(game, 1)
+    assert game.ship.physical_transit.motion.distance_m > before
+    assert game.jobs.jobs[job.internal_id].status == (
+        JobStatus.FAILED if obstacle == "wrong_sector" else JobStatus.CANCELLED)
+    assert any(event.type == EventType.JOB_FAILED for event in events)
+    if obstacle == "reserve":
+        assert any(game.jobs.jobs[key].job_type == JobType.RECALL_DRONE
+                   for key in game.jobs.active_job_ids)
 
 
 def test_zero_eta_job_resolves_at_start_without_retroactive_wear():

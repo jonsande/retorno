@@ -21,6 +21,17 @@ Véase la formulación completa del principio de suficiencia numérica en [worki
 
 ## Contratos e invariantes
 
+- **Diseño D2B2 aprobado; trabajos interiores D2B2-A implementados:** las
+  operaciones interiores ordinarias durante la inercia siguen el estado
+  operativo y las condiciones locales, no la velocidad galáctica. El frenado
+  recuperado será automático dentro del viaje pagado, sin nueva autorización
+  ni cobro por viaje; D2B2-B todavía no lo ha implementado. La recuperación
+  manual pagada actual conserva el contrato anterior. Propietarios:
+  [física de navegación](../systems/nav-physics.es.md),
+  [motores y antimateria](../systems/engines-antimatter.es.md),
+  [riesgo de trabajos de emergencia](../systems/emergency-job-risk.es.md) y
+  [recarga de drones](../systems/drone-charging.es.md).
+
 - **Exigido; implementado en las vías documentadas:** movimiento físico,
   relojes galáctico y propio, electricidad, radiación, desgaste, límites de
   trabajos y propulsión avanzan causalmente donde existe soporte. Un tick físico atómico

@@ -250,12 +250,6 @@ class Engine:
         "Physical segment produced an unresolved health event",
         "Physical segment has an unresolved forecast",
         "Physical causal forecast cannot advance the clock",
-        "physical drone would cross its return battery reserve",
-        "physical drone would cross an unresolved radiation threshold",
-        "physical drone would cross an unresolved integrity threshold",
-        "physical job activation requires an unsupported causal event",
-        "physical jobs require one eligible repair interval",
-        "physical job is outside the supported engine repair slice",
         "recovery tick exceeds its physical horizon",
         "recovery braking capacity is no longer operational",
         "recovery braking capacity is no longer available",
@@ -808,10 +802,7 @@ class Engine:
                 raise RuntimeError("recovery phase cannot advance")
             phase_end = segment.start.galactic_s + segment.duration_galactic_s
             step = available if requested_end >= phase_end else min(remaining, available)
-            events.extend(self._tick_physical_segment(
-                staged, step, allow_repair_drone=any(
-                    drone.status == DroneStatus.DEPLOYED
-                    for drone in staged.ship.drones.values())))
+            events.extend(self._tick_physical_segment(staged, step))
             remaining = max(0.0, remaining - step)
             active = staged.ship.physical_transit
             assert active is not None and active.recovery_execution is not None
@@ -1123,7 +1114,7 @@ class Engine:
         )
 
     def _tick_inertial(self, state: GameState, dt: float) -> list[Event]:
-        """Advance inertial motion and eligible repair jobs in causal order."""
+        """Advance inertial motion and ordinary interior jobs in causal order."""
         if not math.isfinite(dt) or dt < 0:
             raise ValueError("physical tick duration must be finite and nonnegative")
         if dt == 0:
@@ -1138,43 +1129,33 @@ class Engine:
             assert physical is not None
             if (physical.recovery_interruption is not None
                     or physical.recovery_coast_interruption is not None):
-                # The paid recovery is history; only one indexed productive
-                # repair may run, and no spent intent may authorize a new leg.
+                # The paid recovery is history; no spent intent may authorize
+                # a new leg. Interior jobs retain their ordinary concurrency.
                 physical.__post_init__()
                 if (physical.recovery_intent is not None
                         and physical.recovery_intent.status != "used"
                         and not (physical.recovery_intent.job_id is None
                                  and physical.recovery_intent.status in {"pending", "cancelled"})):
                     raise RuntimeError("post-cut inertia cannot activate an unpaid recovery intent")
-                active_jobs = {job_id for job_id, job in staged.jobs.jobs.items()
-                               if job.status in {JobStatus.QUEUED, JobStatus.RUNNING}}
-                if (len(staged.jobs.active_job_ids) > 1 or len(active_jobs) > 1
-                        or active_jobs != set(staged.jobs.active_job_ids)):
-                    raise RuntimeError("post-cut inertia supports one indexed physical repair job")
-            interval, activation_events = self._begin_job_interval(staged)
-            if activation_events:
-                raise RuntimeError("physical job activation requires an unsupported causal event")
-            if (len(interval.job_keys) > 1
-                    or (staged.jobs.active_job_ids and not interval.job_keys)):
-                raise RuntimeError("physical jobs require one eligible repair interval")
-            if interval.job_keys:
-                job = staged.jobs.jobs[interval.job_keys[0]]
-                if (job.job_type != JobType.REPAIR_SYSTEM
-                        or not job.target or job.target.kind != "ship_system"
-                        or job.target.id != "engines"
-                        or job.owner_id not in staged.ship.drones):
-                    raise RuntimeError("physical job is outside the supported engine repair slice")
+            interval, activation_events = self._begin_job_interval(
+                staged, ordinary_causal=True)
+            for event in activation_events:
+                if not any(event is prior for prior in staged.events.recent):
+                    self._record_event(staged.events, event)
+            events.extend(activation_events)
             due = self._next_job_completion_s(staged, interval)
             if due == 0:
                 self._advance_job_timers(staged, interval, 0.0)
                 health_before_repair = staged.ship.systems["engines"].health
-                finished_events, resolved_ids = self._resolve_job_interval(staged, interval)
+                finished_events, resolved_ids = self._resolve_job_interval(
+                    staged, interval, revalidate_drone_reserve=True)
+                finished_events.extend(self._update_drone_battery_alerts(staged))
                 self._record_recovery_repair_evidence(
                     staged, resolved_ids, health_before_repair)
                 if any(staged.jobs.jobs[key].status == JobStatus.RUNNING
                        and staged.jobs.jobs[key].eta_s <= 0
                        for key in interval.job_keys):
-                    raise RuntimeError("zero-time physical repair did not resolve")
+                    raise RuntimeError("zero-time physical job did not resolve")
                 for event in finished_events:
                     if not any(event is prior for prior in staged.events.recent):
                         self._record_event(staged.events, event)
@@ -1229,11 +1210,13 @@ class Engine:
                     inertial_continuation=replace(history, current_segment=coast),
                 )
             events.extend(self._tick_physical_segment(
-                staged, step, allow_repair_drone=bool(interval.job_keys)))
+                staged, step, prepared_job_interval=interval, _staged=True))
             if interval.job_keys:
                 self._advance_job_timers(staged, interval, step)
                 health_before_repair = staged.ship.systems["engines"].health
-                finished_events, resolved_ids = self._resolve_job_interval(staged, interval)
+                finished_events, resolved_ids = self._resolve_job_interval(
+                    staged, interval, revalidate_drone_reserve=True)
+                finished_events.extend(self._update_drone_battery_alerts(staged))
                 self._record_recovery_repair_evidence(
                     staged, resolved_ids, health_before_repair)
                 for event in finished_events:
@@ -1362,15 +1345,18 @@ class Engine:
         """Use the productive scheduler to settle due work before motion."""
         events: list[Event] = []
         while True:
-            interval, activation = self._begin_job_interval(state)
+            interval, activation = self._begin_job_interval(
+                state, ordinary_causal=True)
             events.extend(activation)
             if self._next_job_completion_s(state, interval) != 0:
                 return interval, events
             self._advance_job_timers(state, interval, 0.0)
             health_before = state.ship.systems["engines"].health
-            finished, resolved = self._resolve_job_interval(state, interval)
+            finished, resolved = self._resolve_job_interval(
+                state, interval, revalidate_drone_reserve=True)
             self._record_recovery_repair_evidence(state, resolved, health_before)
             events.extend(finished)
+            events.extend(self._update_drone_battery_alerts(state))
             if not resolved:
                 raise RuntimeError("zero-time physical job did not resolve")
 
@@ -1472,14 +1458,17 @@ class Engine:
                 and state.clock.t < Balance.BUS_INSTABILITY_AFTER_S <= state.clock.t + horizon_s):
             jobs += (TemporalLimit("power_bus_alert", "galactic",
                                    Balance.BUS_INSTABILITY_AFTER_S - state.clock.t),)
+        drone_limits = self._drone_battery_causal_limits(state)
+        drone_limits.extend(self._drone_radiation_causal_limits(
+            state, profile, segment, local_now, local_end - local_now))
         return select_next_boundary(
             segment, state.clock.t, horizon_s,
             proper_limits=tuple(electrical + radiological),
-            job_limits=jobs + tuple(health_limits),
+            job_limits=jobs + tuple(health_limits) + tuple(drone_limits),
             elapsed_segment_s=local_now)
 
     def _tick_physical_segment(self, state: GameState, dt: float, *,
-                               allow_repair_drone: bool = False,
+                               prepared_job_interval: _JobInterval | None = None,
                                _staged: bool = False) -> list[Event]:
         """One causal interval; ``_staged`` requires a caller-owned transaction.
 
@@ -1494,9 +1483,11 @@ class Engine:
         target = state
         state = target if _staged else deepcopy(target)
         instant_events: list[Event] = []
-        job_interval = None
-        if not allow_repair_drone:
+        job_interval = prepared_job_interval
+        if job_interval is None:
             job_interval, instant_events = self._begin_physical_job_slice(state)
+        elif job_interval.state_id != id(state) or not job_interval.causal:
+            raise ValueError("physical job interval belongs to another state")
         state.ship.power.p_gen_kw = self._compute_p_gen(state)
         instant_events.extend(self._integrate_power_interval(state, 0.0))
         instant_events.extend(retry_radio_opportunities(state))
@@ -1554,8 +1545,6 @@ class Engine:
             raise RuntimeError("Physical coast cannot carry a propulsion authorization")
         if state.ship.in_transit or state.ship.docked_node_id is not None:
             raise RuntimeError("Physical segment requires an undocked, non-legacy transit")
-        if allow_repair_drone and inertia is None and recovery is None:
-            raise RuntimeError("physical repair drones require inertia or recovery")
         if (state.os.terminal_lock or state.ship.systems.get("core_os") is None
                 or state.ship.systems.get("life_support") is None
                 or state.ship.systems["core_os"].state == SystemState.OFFLINE
@@ -1599,32 +1588,6 @@ class Engine:
             profile, segment, physical.elapsed_galactic_s, local_end,
             state.ship.hull_integrity, hibernating=state.ship.is_hibernating,
         )
-        if allow_repair_drone:
-            if len(state.ship.drones) != 1:
-                raise RuntimeError("physical repair supports one internal deployed drone")
-            drone = next(iter(state.ship.drones.values()))
-            if drone.status != DroneStatus.DEPLOYED or drone.location.kind != "ship_sector":
-                raise RuntimeError("physical repair requires a deployed internal drone")
-            work_cost = sum(self._drone_job_battery_cost(job.job_type)
-                            for job in state.jobs.jobs.values()
-                            if job.status == JobStatus.RUNNING and job.owner_id == drone.drone_id)
-            battery_after = (drone.battery
-                             - Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S * dt
-                             - work_cost)
-            reserve = (self._drone_return_reserve(state, drone)
-                       if drone.autorecall_enabled else 0.0)
-            if battery_after <= reserve + 1e-12:
-                raise RuntimeError("physical drone would cross its return battery reserve")
-            dose_after = (drone.dose_rad
-                          + exposure.environmental_galactic_rad * drone.shield_factor)
-            if any(drone.dose_rad < threshold <= dose_after for threshold in (
-                    Balance.DRONE_RAD_DOSE_WARN, Balance.DRONE_RAD_DOSE_HIGH,
-                    Balance.DRONE_RAD_DOSE_CRITICAL)):
-                raise RuntimeError("physical drone would cross an unresolved radiation threshold")
-            if (drone.integrity - Balance.DRONE_BASE_DECAY_PER_S
-                    * self._drone_rad_decay_mult(dose_after) * dt
-                    <= Balance.DRONE_RECALL_MIN_INTEGRITY):
-                raise RuntimeError("physical drone would cross an unresolved integrity threshold")
         # Ordinary wear is integrated over the actual varying radiation field.
         # Reject all health-state transitions before this interval's end.
         wear = {key: integrated_system_wear(system, exposure, quality.quality_proper_s,
@@ -1815,12 +1778,14 @@ class Engine:
                         break
             system.health = health
             self._apply_health_state(system, staged, events, cause="degradation")
-        if job_interval is not None:
+        if prepared_job_interval is None and job_interval is not None:
             self._advance_job_timers(staged, job_interval, dt)
             health_before = staged.ship.systems["engines"].health
-            finished, resolved = self._resolve_job_interval(staged, job_interval)
+            finished, resolved = self._resolve_job_interval(
+                staged, job_interval, revalidate_drone_reserve=True)
             self._record_recovery_repair_evidence(staged, resolved, health_before)
             events.extend(finished)
+            events.extend(self._update_drone_battery_alerts(staged))
         internal = internal_radiation_rate(staged.ship.radiation_env_rad_per_s,
                                            staged.ship.hull_integrity)
         events.extend(self._update_ship_radiation_level_alerts(
@@ -5629,6 +5594,124 @@ class Engine:
                                    start_rad, end_rad)
         return profile, segment
 
+    def _drone_battery_causal_limits(self, state: GameState) -> list[TemporalLimit]:
+        """Shared G-time deployed-drone cuts for ordinary and physical motion."""
+        limits: list[TemporalLimit] = []
+        if state.os.god_active:
+            return limits
+        rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
+        if rate <= 0.0:
+            return limits
+        for drone_id in sorted(state.ship.drones):
+            drone = state.ship.drones[drone_id]
+            if drone.status != DroneStatus.DEPLOYED:
+                continue
+            low = (self._drone_profile(state, drone).battery_max_effective
+                   * Balance.DRONE_LOW_BATTERY_THRESHOLD)
+            if not drone.low_battery_warned and drone.battery > low:
+                limits.append(TemporalLimit(
+                    f"drone_low_battery:{drone_id}", "galactic",
+                    (drone.battery - low) / rate,
+                    validity="deployed_idle_drain"))
+            if drone.battery > 0.0:
+                limits.append(TemporalLimit(
+                    f"drone_battery_empty:{drone_id}", "galactic",
+                    drone.battery / rate, validity="deployed_idle_drain"))
+            if (drone.autorecall_enabled
+                    and not self._drone_has_active_job(
+                        state, drone_id, JobType.RECALL_DRONE)):
+                reserve = self._drone_return_reserve(state, drone) + 1e-12
+                if drone.battery > reserve:
+                    limits.append(TemporalLimit(
+                        f"drone_return_reserve:{drone_id}", "galactic",
+                        (drone.battery - reserve) / rate,
+                        validity="fixed_idle_drain_and_return_reserve"))
+        return limits
+
+    def _drone_radiation_causal_limits(
+        self, state: GameState, profile: RadiationProfile,
+        segment: MotionSegment, start_s: float, duration_s: float,
+    ) -> list[TemporalLimit]:
+        """Shared drone dose, bay decon and integrity cuts on a motion leg."""
+        limits: list[TemporalLimit] = []
+        if duration_s <= 0.0 or not state.ship.drones:
+            return limits
+        def exposure_at(elapsed: float) -> float:
+            return integrate_segment_radiation(
+                profile, segment, start_s, start_s + elapsed,
+                state.ship.hull_integrity, in_transit=(state.ship.in_transit
+                    or state.ship.physical_transit is not None),
+                hibernating=state.ship.is_hibernating,
+                god_active=state.os.god_active).environmental_galactic_rad
+        dose_over_leg = exposure_at(duration_s)
+        decon_rate = float(self._drone_bay_support_snapshot(state)["decon_rate"])
+        for drone_id in sorted(state.ship.drones):
+            drone = state.ship.drones[drone_id]
+            if drone.status == DroneStatus.DOCKED:
+                if decon_rate > 0.0:
+                    for threshold in (0.0, Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
+                                      Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
+                                      Balance.RAD_LEVEL_DRONE_DOSE_EXTREME):
+                        target = (math.nextafter(threshold, -math.inf)
+                                  if threshold > 0 else threshold)
+                        if 0.0 <= target < drone.dose_rad:
+                            limits.append(TemporalLimit(
+                                f"drone_decon:{drone_id}", "galactic",
+                                (drone.dose_rad - target) / decon_rate,
+                                validity="bay_decontamination"))
+                continue
+            if not state.os.god_active and drone.shield_factor > 0.0 and dose_over_leg > 0.0:
+                for threshold in sorted({Balance.DRONE_RAD_DOSE_WARN,
+                                         Balance.DRONE_RAD_DOSE_HIGH,
+                                         Balance.DRONE_RAD_DOSE_CRITICAL,
+                                         Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
+                                         Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
+                                         Balance.RAD_LEVEL_DRONE_DOSE_EXTREME}):
+                    needed = (threshold - drone.dose_rad) / drone.shield_factor
+                    if not 0.0 < needed <= dose_over_leg:
+                        continue
+                    low, high = 0.0, duration_s
+                    for _ in range(60):
+                        middle = (low + high) / 2.0
+                        if exposure_at(middle) >= needed:
+                            high = middle
+                        else:
+                            low = middle
+                    limits.append(TemporalLimit(
+                        f"drone_dose:{drone_id}", "galactic", high,
+                        validity="integrated_environmental_dose"))
+            if not state.os.god_active and Balance.DRONE_BASE_DECAY_PER_S > 0.0:
+                decay = (Balance.DRONE_BASE_DECAY_PER_S
+                         * self._drone_rad_decay_mult(drone.dose_rad))
+                if drone.integrity > 0.0:
+                    limits.append(TemporalLimit(
+                        f"drone_integrity:{drone_id}", "galactic",
+                        drone.integrity / decay,
+                        validity="current_dose_decay_band"))
+                maximum = max(0.000001, float(
+                    self._drone_profile(state, drone).integrity_max_effective))
+                recall_minimum = Balance.DRONE_RECALL_MIN_INTEGRITY * maximum
+                for _ in range(8):
+                    if recall_minimum / maximum >= Balance.DRONE_RECALL_MIN_INTEGRITY:
+                        break
+                    recall_minimum = math.nextafter(recall_minimum, math.inf)
+                else:
+                    raise OrdinaryCausalBlocked("drone recall integrity gate is not representable")
+                for _ in range(8):
+                    prior = math.nextafter(recall_minimum, -math.inf)
+                    if prior / maximum < Balance.DRONE_RECALL_MIN_INTEGRITY:
+                        break
+                    recall_minimum = prior
+                else:
+                    raise OrdinaryCausalBlocked("drone recall integrity gate is not representable")
+                below_recall = math.nextafter(recall_minimum, -math.inf)
+                if drone.integrity > below_recall:
+                    limits.append(TemporalLimit(
+                        f"drone_recall_integrity:{drone_id}", "galactic",
+                        (drone.integrity - below_recall) / decay,
+                        validity="effective_integrity_recall_gate"))
+        return limits
+
     def _select_ordinary_boundary(
         self, state: GameState, horizon_s: float, interval: _JobInterval, *,
         resolved_electrical: frozenset = frozenset(),
@@ -5719,33 +5802,7 @@ class Engine:
                 if cut is not None and cut > 0:
                     limits.append(TemporalLimit(name, "galactic", cut,
                                                 validity="alert_quality_classification"))
-        if not state.os.god_active:
-            rate = Balance.DRONE_BATTERY_IDLE_DRAIN_DEPLOYED_PER_S
-            for drone_id in sorted(state.ship.drones):
-                drone = state.ship.drones[drone_id]
-                if drone.status != DroneStatus.DEPLOYED:
-                    continue
-                if rate > 0.0:
-                    low = (self._drone_profile(state, drone).battery_max_effective
-                           * Balance.DRONE_LOW_BATTERY_THRESHOLD)
-                    if not drone.low_battery_warned and drone.battery > low:
-                        limits.append(TemporalLimit(
-                            f"drone_low_battery:{drone_id}", "galactic",
-                            (drone.battery - low) / rate,
-                            validity="deployed_idle_drain"))
-                    if drone.battery > 0.0:
-                        limits.append(TemporalLimit(
-                            f"drone_battery_empty:{drone_id}", "galactic",
-                            drone.battery / rate, validity="deployed_idle_drain"))
-                    if (drone.autorecall_enabled
-                            and not self._drone_has_active_job(
-                                state, drone_id, JobType.RECALL_DRONE)):
-                        reserve = self._drone_return_reserve(state, drone) + 1e-12
-                        if drone.battery > reserve:
-                            limits.append(TemporalLimit(
-                                f"drone_return_reserve:{drone_id}", "galactic",
-                                (drone.battery - reserve) / rate,
-                                validity="fixed_idle_drain_and_return_reserve"))
+        limits.extend(self._drone_battery_causal_limits(state))
         for key in interval.job_keys:
             job = state.jobs.jobs[key]
             if job.status != JobStatus.RUNNING:
@@ -5766,86 +5823,8 @@ class Engine:
         duration = preliminary.advance_galactic_s
         profile, segment = self._ordinary_causal_radiation_geometry(
             state, state.clock.t, duration)
-        # Drone dose is accrued by the productive environmental integral. Cut
-        # where its piecewise decay/alert regime changes, before pricing the
-        # following interval at the new dose.
-        exposure_at = lambda elapsed: integrate_segment_radiation(
-            profile, segment, 0.0, elapsed, state.ship.hull_integrity,
-            in_transit=state.ship.in_transit,
-            hibernating=state.ship.is_hibernating,
-            god_active=state.os.god_active).environmental_galactic_rad
-        dose_over_leg = exposure_at(duration)
-        decon_rate = float(self._drone_bay_support_snapshot(state)["decon_rate"])
-        for drone_id in sorted(state.ship.drones):
-            drone = state.ship.drones[drone_id]
-            if drone.status == DroneStatus.DOCKED:
-                if decon_rate > 0.0:
-                    for threshold in (0.0, Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
-                                      Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
-                                      Balance.RAD_LEVEL_DRONE_DOSE_EXTREME):
-                        target = (math.nextafter(threshold, -math.inf)
-                                  if threshold > 0 else threshold)
-                        if 0.0 <= target < drone.dose_rad:
-                            limits.append(TemporalLimit(
-                                f"drone_decon:{drone_id}", "galactic",
-                                (drone.dose_rad - target) / decon_rate,
-                                validity="bay_decontamination"))
-                continue
-            if not state.os.god_active and drone.shield_factor > 0.0 and dose_over_leg > 0.0:
-                for threshold in sorted({Balance.DRONE_RAD_DOSE_WARN,
-                                         Balance.DRONE_RAD_DOSE_HIGH,
-                                         Balance.DRONE_RAD_DOSE_CRITICAL,
-                                         Balance.RAD_LEVEL_DRONE_DOSE_ELEVATED,
-                                         Balance.RAD_LEVEL_DRONE_DOSE_HIGH,
-                                         Balance.RAD_LEVEL_DRONE_DOSE_EXTREME}):
-                    needed = (threshold - drone.dose_rad) / drone.shield_factor
-                    if not 0.0 < needed <= dose_over_leg:
-                        continue
-                    low, high = 0.0, duration
-                    for _ in range(60):
-                        middle = (low + high) / 2.0
-                        if exposure_at(middle) >= needed:
-                            high = middle
-                        else:
-                            low = middle
-                    limits.append(TemporalLimit(
-                        f"drone_dose:{drone_id}", "galactic", high,
-                        validity="integrated_environmental_dose"))
-            if not state.os.god_active and Balance.DRONE_BASE_DECAY_PER_S > 0.0:
-                decay = (Balance.DRONE_BASE_DECAY_PER_S
-                         * self._drone_rad_decay_mult(drone.dose_rad))
-                if drone.integrity > 0.0:
-                    limits.append(TemporalLimit(
-                        f"drone_integrity:{drone_id}", "galactic",
-                        drone.integrity / decay,
-                        validity="current_dose_decay_band"))
-                # The productive recall gate compares a ratio with the
-                # effective maximum and accepts equality. Select the first
-                # lower representable integrity, not the equal value.
-                maximum = max(0.000001, float(
-                    self._drone_profile(state, drone).integrity_max_effective))
-                recall_minimum = Balance.DRONE_RECALL_MIN_INTEGRITY * maximum
-                # Align the rounded product with the productive division
-                # comparison, including the ULP adjacent to equality.
-                for _ in range(8):
-                    if recall_minimum / maximum >= Balance.DRONE_RECALL_MIN_INTEGRITY:
-                        break
-                    recall_minimum = math.nextafter(recall_minimum, math.inf)
-                else:
-                    raise OrdinaryCausalBlocked("drone recall integrity gate is not representable")
-                for _ in range(8):
-                    prior = math.nextafter(recall_minimum, -math.inf)
-                    if prior / maximum < Balance.DRONE_RECALL_MIN_INTEGRITY:
-                        break
-                    recall_minimum = prior
-                else:
-                    raise OrdinaryCausalBlocked("drone recall integrity gate is not representable")
-                below_recall = math.nextafter(recall_minimum, -math.inf)
-                if drone.integrity > below_recall:
-                    limits.append(TemporalLimit(
-                        f"drone_recall_integrity:{drone_id}", "galactic",
-                        (drone.integrity - below_recall) / decay,
-                        validity="effective_integrity_recall_gate"))
+        limits.extend(self._drone_radiation_causal_limits(
+            state, profile, segment, 0.0, duration))
         radiological = radiation_limits(
             profile, segment, 0.0, state.ship.hull_integrity,
             in_transit=state.ship.in_transit,
