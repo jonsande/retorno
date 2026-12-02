@@ -1677,7 +1677,8 @@ class Engine:
         events: list[Event] = list(instant_events)
         run_lore_scheduler_tick(staged)
         staged.ship.power.p_gen_kw = generation
-        events.extend(self._integrate_power_interval(staged, proper_dt))
+        power_events = self._integrate_power_interval(staged, proper_dt)
+        events.extend(power_events)
         after = capture_power_snapshot(staged, self._compute_p_gen(staged), self._compute_load_kw(staged))
         for allocation in snapshot.charging.allocations:
             expected_drone = allocation.start_battery + min(
@@ -1686,6 +1687,31 @@ class Engine:
                                 expected_drone, rel_tol=1e-12, abs_tol=1e-12):
                 raise RuntimeError("Physical segment electrical forecast changed during execution")
         unexpected = set(invalidation_reasons(snapshot, after, elapsed_proper_s=proper_dt))
+        if "battery_energy_changed_unexpectedly" in unexpected:
+            # A selected timer cut maps from proper time onto a representable
+            # galactic endpoint. The electrical slice may shed at the exact
+            # proper timer and price a sub-clock tail under the new load.
+            # Recheck that tiny tail against both real power regimes; do not
+            # round stored energy or admit an unexplained energy difference.
+            timer_s = Balance.POWER_QUALITY_SHED_INTERVAL_S - snapshot.low_q_shed_timer_s
+            tail_s = proper_dt - timer_s
+            shed_at_endpoint = any(cause.limit.kind == "low_quality_shed_timer"
+                                   for cause in selected.causes)
+            shed_events = [event for event in power_events
+                           if event.data.get("cause") == "load_shed"]
+            clock_quantum_s = 4 * max(math.ulp(now.galactic_s), math.ulp(now.proper_s))
+            if (shed_at_endpoint and len(shed_events) == 1
+                    and 0 <= timer_s <= proper_dt and 0 <= tail_s <= clock_quantum_s
+                    and after.generation_kw == snapshot.generation_kw
+                    and after.load_kw < snapshot.load_kw):
+                expected = battery_energy_after(
+                    energy_at(snapshot, timer_s), snapshot.capacity_kwh,
+                    snapshot.charge_max_kw, snapshot.discharge_max_kw,
+                    snapshot.eta_charge, snapshot.eta_discharge,
+                    after.generation_kw, after.load_kw, tail_s,
+                    god_active=snapshot.god_active)
+                if math.isclose(after.energy_kwh, expected, rel_tol=1e-12, abs_tol=1e-12):
+                    unexpected.remove("battery_energy_changed_unexpectedly")
         if unexpected - {"regulation_state_changed", "power_changed", "systems_changed",
                           "charging_changed"}:
             raise RuntimeError("Physical segment electrical forecast changed during execution")

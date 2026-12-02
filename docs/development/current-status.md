@@ -56,6 +56,16 @@ PT002-01V found and corrected a stale OFFLINE health cut in ordinary B2V-A1
 and physical forecasts. Four new directed cases plus 30 directly affected
 regressions passed. The wider real playtest is still pending.
 
+PT002-02: a real save from the second hibernated trip blocked at a physical
+electrical timer cut. The represented endpoint carried a 27 ns proper-time
+tail after load shedding; fixed-power energy validation differed from the
+actual two-regime integration by 1.125e-12 kWh. A local two-regime check now
+accepts only this bounded, observed timer case while retaining material-error
+blocking. Five new directed tests and 65 related regressions passed. On an
+isolated copy, automatic time, a short hibernation, and hibernation to
+HARBOR_12 completed. The original save and player profile were untouched; the
+general suite was not run. The playtest remains in progress.
+
 TEMP-01B2E directed validation: 11 new productive tests, 145 B2D/physical/
 hibernation regressions, and 60 historical/automatic/drone regressions passed
 in separate focused runs. A later affected-path run passed 66 cases; the final

@@ -347,6 +347,20 @@ quality branch calls for reevaluation even when the analytic integral remains
 well-defined. The sampled quality/deficit are diagnostic fields; predicted
 quality is derived from shared inputs, not from stale sampled values.
 
+PT002-02: a real PLAYTEST-002 save exposed a timer cut mapped from proper to
+galactic time at large clocks. The selected endpoint included about 27 ns of
+proper time after the 10-second low-quality timer. Productive integration
+shed 0.15 kW of load at the timer and priced that tail under the new load;
+the fixed-power snapshot predicted 1.125e-12 kWh less battery energy and
+reported an unexpected change. Physical execution now accepts this specific
+case only when the selected cause is the shedding timer, exactly one shedding
+event occurred, the load fell without a generation change, the tail is within
+four clock ULPs, and the stored energy agrees with a two-regime calculation
+under the existing energy comparison. Other invalidations and material energy
+errors still block transactionally. Stored energy, thresholds, and global
+tolerances are unchanged; the check reconciles a represented endpoint with an
+actual causal change of load, without skipping the shed.
+
 `select_next_boundary(..., proper_limits=...)` now accepts multiple proper-time
 limits alongside the health limit. It maps each through the active relativistic
 segment; job limits stay galactic. A future adapter should gather phase, health,

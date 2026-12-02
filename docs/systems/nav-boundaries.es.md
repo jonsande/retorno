@@ -383,6 +383,21 @@ hipótesis. Un cambio de rama de calidad requiere reevaluación aunque la integr
 analítica siga definida. La calidad y déficit muestreados son diagnósticos; la
 calidad prevista se obtiene de las entradas compartidas, no de muestras antiguas.
 
+PT002-02: una partida real de PLAYTEST-002 mostró un corte de temporizador
+convertido de tiempo propio a galáctico con relojes grandes. El extremo
+seleccionado incluía unos 27 ns propios posteriores al temporizador de diez
+segundos de calidad baja. La integración productiva deslastró 0,15 kW en ese
+instante y calculó la energía de esa cola con la nueva carga; la fotografía de
+potencia fija preveía 1,125e-12 kWh menos y marcaba un cambio inesperado. La
+ejecución física admite este caso específico solo si el corte seleccionado es
+el temporizador, se produjo exactamente un deslastre, bajó la carga sin cambio
+de generación, la cola no supera cuatro ULP de los relojes y la energía
+almacenada coincide con el cálculo de ambos regímenes según la comparación
+energética existente. Las demás invalidaciones y errores materiales siguen
+bloqueando transaccionalmente. No cambian la energía almacenada, los umbrales
+ni las tolerancias generales; la comprobación concilia el extremo representado
+con un cambio causal real de carga, sin omitir el deslastre.
+
 `select_next_boundary(..., proper_limits=...)` acepta ahora varios límites
 propios junto al de integridad. Convierte cada uno mediante el segmento
 relativista activo; los trabajos siguen en tiempo galáctico. Un adaptador futuro

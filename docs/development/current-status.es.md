@@ -61,6 +61,16 @@ en B2V-A1 y en la previsión física. Superaron la validación cuatro casos
 dirigidos nuevos y 30 regresiones directamente afectadas. Sigue pendiente el
 resto del playtest real.
 
+PT002-02: una partida real del segundo viaje en hibernación se bloqueó en un
+corte eléctrico físico. El extremo representado incluía 27 ns propios tras el
+deslastre; la validación con potencia fija discrepaba de la integración real
+de ambos regímenes en 1,125e-12 kWh. Una comprobación local admite solo este
+caso temporizado y acotado y conserva el bloqueo de errores materiales.
+Superadas cinco pruebas dirigidas nuevas y 65 regresiones relacionadas. Sobre
+una copia aislada continuaron el tiempo automático, una hibernación corta y
+la hibernación hasta HARBOR_12. La partida original y el perfil real no se
+tocaron; no se ejecutó la suite general. El playtest continúa.
+
 Validación dirigida TEMP-01B2E: superadas 11 pruebas productivas nuevas, 145
 regresiones B2D/físicas/de hibernación y 60 regresiones históricas/automáticas/
 de drones en tandas separadas. Otra tanda de rutas afectadas superó 66 casos;
