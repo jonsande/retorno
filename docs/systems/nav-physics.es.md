@@ -1231,5 +1231,12 @@ está exactamente al 15 % y su desgaste
 inmediato impide movimiento positivo, se pospone la replanificación hasta
 recuperar capacidad sostenible. Los apartados C2 anteriores de autorización,
 evidencia de reparación y linaje documentan un contrato histórico sustituido.
-La navegación desde el waypoint resultante pertenece a D2B2-C; los cambios
-de rutas más amplios y PT001-06B siguen separados.
+**Validado en D2B2-C.** El waypoint de una detención física puede ser el
+origen de un nuevo viaje público. Las rutas conocidas dentro del límite y las
+estimaciones de distancia, tiempo y combustible usan sus coordenadas reales.
+Siguen vigentes las restricciones ordinarias de motores, conocimiento, ruta y
+combustible. Una salida interestelar permitida cobra una sola vez su nuevo
+viaje; la llegada efectiva elimina el waypoint anterior y sus enlaces activos
+sin borrar otras rutas adquiridas. Guardar y cargar conserva el waypoint de
+detención y permite partir después. Los cambios de rutas más amplios y
+PT001-06B siguen separados.

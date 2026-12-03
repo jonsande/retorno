@@ -1153,5 +1153,11 @@ A zero-duration
 replan at an immediately wearing 15% engine threshold is suppressed until
 capacity can sustain positive motion. Historical C2 recovery authorization,
 repair-evidence and lineage descriptions above document superseded behavior.
-Navigation from the resulting waypoint belongs to D2B2-C; broader route
-changes and PT001-06B remain separate.
+**Validated in D2B2-C.** A physical stop's waypoint can serve as the origin
+of a new public journey. Known, cap-valid routes and read-only distance, time
+and fuel estimates use its actual coordinates. Ordinary engine, knowledge,
+route and fuel gates still apply. A permitted interstellar departure pays its
+new fare once; effective arrival removes the old waypoint and its live links
+without deleting other acquired routes. Save/load preserves the stopped
+waypoint and permits the same departure afterward. Broader route changes and
+PT001-06B remain separate.

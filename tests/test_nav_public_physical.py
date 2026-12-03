@@ -18,6 +18,7 @@ from retorno.model.world import SpaceNode, add_known_link
 from retorno.runtime.loop import GameLoop
 from retorno.ui_textual import presenter
 from tests.test_nav_engine_inertial import nominal_cut
+from tests.test_nav_engine_safety_brake import wear_cut
 
 
 def public_game(distance_ly: float = .11):
@@ -52,6 +53,97 @@ def public_game(distance_ly: float = .11):
     game.world.known_nodes.update((origin.node_id, destination.node_id))
     assert add_known_link(game.world, origin.node_id, destination.node_id)
     return game
+
+
+def stopped_public_game():
+    game = public_game(1e6 / LIGHT_YEAR_M)
+    engine = Engine()
+    assert engine.apply_action(game, EngineSpeed(.1))[0].type == EventType.ENGINE_SPEED_SET
+    assert [event.type for event in engine.apply_action(game, Travel("NOMINAL_B"))] == [
+        EventType.TRAVEL_PROFILE_SET, EventType.TRAVEL_STARTED]
+    engines = game.ship.systems["engines"]
+    engines.health = .36
+    engines.state = SystemState.DAMAGED
+    engines.base_decay_per_s = .001
+    engines.k_rad = 0
+    cut = wear_cut(game, .35)
+    assert cut is not None
+    loop = GameLoop(engine, game)
+    loop.step(cut)
+    assert game.ship.physical_transit.pending_transition == "safety_brake"
+    loop.step(.5)
+    active = game.ship.physical_transit
+    events = loop.step(active.active_segment.duration_galactic_s - active.elapsed_galactic_s)
+    assert [event.type for event in events].count(EventType.PHYSICAL_STOPPED) == 1
+    assert game.world.current_node_id == game.world.active_tmp_node_id
+    game.ship.systems["engines"].base_decay_per_s = 0
+    return game
+
+
+@pytest.mark.parametrize("reload_before_departure", [False, True])
+def test_public_departure_from_physical_stop_reaches_destination_and_cleans_waypoint(
+        tmp_path, capsys, reload_before_departure):
+    game = stopped_public_game()
+    waypoint = game.world.active_tmp_node_id
+    assert waypoint.startswith("NAV_PT_")
+    assert game.world.current_pos_ly == tuple(
+        getattr(game.world.space.nodes[waypoint], axis) for axis in ("x_ly", "y_ly", "z_ly"))
+    assert "NOMINAL_B" in game.world.known_links[waypoint]
+    assert game.world.known_nodes.issuperset({"PUBLIC_A", "NOMINAL_B"})
+    if reload_before_departure:
+        path = tmp_path / "stopped.dat"
+        save_single_slot(game, path)
+        game = load_single_slot(path).state
+        assert game.world.active_tmp_node_id == waypoint
+        assert game.world.current_node_id == waypoint
+    engine = Engine()
+    # The safety-stop fixture damages engines below the ordinary departure gate.
+    assert engine.apply_action(game, Travel("NOMINAL_B"))[0].data["reason"] == "engines_unavailable"
+    game.ship.systems["engines"].health = .9
+    game.ship.systems["engines"].state = SystemState.NOMINAL
+    distance = engine._distance_between_nodes(game, waypoint, "NOMINAL_B")
+    quote = engine.estimate_travel_profile(game, "NOMINAL_B")
+    fuel = engine.estimate_travel_fuel(game, "NOMINAL_B")
+    assert quote is not None and fuel is not None and fuel > 0
+    assert quote.distance_m == pytest.approx(distance * LIGHT_YEAR_M)
+    assert engine.estimate_travel_duration(game, "NOMINAL_B") == quote.total_galactic_s
+    repl.render_nav_routes(game)
+    assert "NOMINAL_B" in capsys.readouterr().out
+    before_fuel = game.ship.antimatter_capsules
+    events = engine.apply_action(game, Travel("NOMINAL_B"))
+    assert [event.type for event in events] == [EventType.TRAVEL_PROFILE_SET, EventType.TRAVEL_STARTED]
+    assert game.ship.antimatter_capsules == pytest.approx(before_fuel - fuel)
+    assert game.ship.transit_from == waypoint
+    assert waypoint in game.world.space.nodes
+    events = GameLoop(engine, game).advance_interval(quote.total_galactic_s, stop_at_arrival=True)
+    assert [event.type for event in events].count(EventType.ARRIVED) == 1
+    assert game.world.current_node_id == game.ship.current_node_id == "NOMINAL_B"
+    assert game.ship.antimatter_capsules == pytest.approx(before_fuel - fuel)
+    assert game.world.active_tmp_node_id is None
+    assert waypoint not in game.world.space.nodes
+    assert waypoint not in game.world.known_links
+    assert all(waypoint not in links for links in game.world.known_links.values())
+    assert game.world.known_nodes.issuperset({"PUBLIC_A", "NOMINAL_B"})
+    assert "NOMINAL_B" in game.world.known_links["PUBLIC_A"]
+
+
+@pytest.mark.parametrize("restriction, reason", [
+    ("unknown", "unknown_contact"), ("hop_cap", "hop_cap_exceeded")])
+def test_stopped_waypoint_respects_ordinary_route_restrictions(restriction, reason):
+    game = stopped_public_game()
+    game.ship.systems["engines"].health = .9
+    game.ship.systems["engines"].state = SystemState.NOMINAL
+    if restriction == "unknown":
+        game.world.known_nodes.remove("NOMINAL_B")
+    else:
+        game.world.space.nodes["NOMINAL_B"].x_ly += 46
+    engine = Engine()
+    fuel = game.ship.antimatter_capsules
+    assert engine.estimate_travel_fuel(game, "NOMINAL_B") is None
+    assert engine.estimate_travel_duration(game, "NOMINAL_B") is None
+    assert engine.apply_action(game, Travel("NOMINAL_B"))[0].data["reason"] == reason
+    assert game.ship.antimatter_capsules == fuel
+    assert game.ship.physical_transit is None
 
 
 def test_public_route_quote_departure_payment_and_guards(capsys):
