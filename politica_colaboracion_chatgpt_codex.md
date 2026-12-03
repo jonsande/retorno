@@ -44,13 +44,17 @@ Las intervenciones deben ser suficientemente acotadas para poder implementarse, 
 
 Evitar tanto las intervenciones excesivamente ambiciosas como la fragmentación innecesaria en multitud de cambios triviales.
 
+Antes de redactar cada encargo, ChatGPT debe evaluar su alcance, dependencias, dificultad previsible y coste de validación. Cada intervención debe tener un resultado principal verificable. Si exige varios cambios complejos que pueden resolverse y validarse por separado, dividirla previamente en incrementos funcionales con criterios de aceptación propios, conservando el objetivo conjunto en el roadmap.
+
+En las intervenciones complejas, establecer puntos de control explícitos ligados a resultados concretos (por ejemplo, un diagnóstico que permite decidir, una transición implementada o un incremento validado). Si la complejidad real supera sustancialmente la prevista, Codex debe detenerse en el siguiente punto coherente, preservar el trabajo y entregar un resumen breve de lo realizado, las pruebas disponibles, el estado del árbol de trabajo y lo necesario para continuar. No ampliar indefinidamente el encargo para resolver problemas secundarios. Un estado intermedio no consolidable debe identificarse como tal.
+
 Cuando una intervención revele un bloqueo arquitectónico, se debe completar, si es posible, una unidad coherente y documentar el bloqueo antes de ampliar el alcance.
 
 No introducir refactorizaciones, funcionalidades o cambios de balance ajenos al objetivo aprobado.
 
 ## 4. Elaboración de prompts para Codex
 
-ChatGPT debe proporcionar prompts completos, precisos y directamente copiables.
+ChatGPT debe proporcionar prompts completos, precisos y directamente copiables, con una extensión proporcionada al objetivo. Remitir a AGENTS.md, a esta política y a las especificaciones vigentes en lugar de reproducir sus reglas generales. Explicitar las garantías específicas, las excepciones, los criterios de aceptación y los límites que sean relevantes para el cambio.
 
 Cada prompt debe identificar, según corresponda:
 
@@ -81,11 +85,17 @@ ChatGPT debe recomendar explícitamente el nivel de razonamiento apropiado para 
 - **Alto:** arquitectura, integración de subsistemas, problemas numéricos complejos, transacciones y diagnóstico de problemas causales.
 - **Extra alto:** excepcionalmente, cuando la dificultad concreta lo justifique.
 
-No utilizar niveles elevados de razonamiento por sistema.
+No utilizar niveles elevados de razonamiento por sistema. Cuando una integración difícil pueda separarse de su implementación, reservar el razonamiento alto para las decisiones técnicas o diagnósticos que lo requieran y utilizar medio para los incrementos de implementación ya definidos, siempre que su dificultad lo permita.
 
 Evitar prompts excesivamente extensos que obliguen a Codex a mantener demasiados objetivos simultáneamente.
 
 Evitar análisis redundantes, repetición innecesaria de pruebas, generación indiscriminada de informes y preparación de paquetes de revisión excesivos.
+
+Si una intervención se interrumpe por el límite de uso u otra causa, retomarla preferentemente en la misma conversación. Inspeccionar el estado local y los diffs, recuperar los resultados disponibles y preservar los cambios válidos. No reiniciar el encargo ni repetir lecturas, investigaciones o pruebas sin una razón concreta (por ejemplo, dependencias modificadas o resultados que no puedan acreditarse). Acotar el siguiente incremento antes de continuar. No presuponer que Codex conoce la cuota restante ni que un prompt puede imponer un límite efectivo de consumo.
+
+ChatGPT debe preparar directamente los cambios documentales que pueda resolver con el código consolidado, las fuentes disponibles y las decisiones aprobadas, sin delegarlos en Codex. Entregará un parche o una versión revisable para su aplicación y consolidación conforme al apartado 11. Reservar Codex para documentación que dependa de la inspección o validación local que ChatGPT no pueda realizar, o que convenga actualizar junto con la implementación.
+
+La eficiencia no justifica rebajar las garantías físicas, causales, transaccionales, de persistencia o de comportamiento jugable. Reducir el alcance de cada entrega, no su calidad. Mantener las pruebas dirigidas necesarias y la validación integrada prevista en los apartados 8 y 12.
 
 ## 6. Entrega de cada intervención
 
