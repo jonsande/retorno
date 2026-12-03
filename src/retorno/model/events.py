@@ -44,6 +44,7 @@ class EventType(str, Enum):
     ARRIVED = "arrived"
     PHYSICAL_STOPPED = "physical_stopped"
     PROPULSION_LOST = "propulsion_lost"
+    BRAKING_RECOVERED = "braking_recovered"
     BRAKING_DISTANCE_INSUFFICIENT = "braking_distance_insufficient"
     DESTINATION_OVERSHOT = "destination_overshot"
     HIBERNATION_STARTED = "hibernation_started"

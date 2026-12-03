@@ -170,11 +170,13 @@ gates, drone bay support and module task restrictions remain in force.
 The balance is provisional until capsule economy and maintenance can be evaluated
 in procedural play; no unrelated coefficients were tuned to improve the results.
 
-## Approved D2B2 recovery charging; implementation pending
+## D2B2-B recovery charging
 
-Restoring braking during an interrupted journey is part of that existing
-journey: it requires no new manual authorization or journey charge. A new
-journey after a real stop has its ordinary fare. The current manual recovery
-APIs and their additional receipts still implement the older contract.
-See [navigation physics](nav-physics.md) for the approved stopping policy and
-D2B2-B boundary; D2B2-A changes no fuel rule.
+Restoring braking during an interrupted journey uses the original paid
+authority. Automatic recovery and every later interruption or resumption of
+that journey neither debit nor refund antimatter. `RecoveryExecution` binds
+each active brake to a receipt derived from the original payment; its
+`capsules_paid` records that historical amount and is not a new debit.
+A new journey after a real stop pays its ordinary fare. The old manual
+recovery APIs and repeated-payment tests described above are historical.
+See [navigation physics](nav-physics.md) for the active stopping policy.

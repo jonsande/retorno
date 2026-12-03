@@ -1499,12 +1499,17 @@ def render_events(state, events, origin_override: str | None = None) -> None:
                 origin_tag = "CMD"
         sev = e.severity.value.upper()
         if e.type in {EventType.PROPULSION_LOST,
+                      EventType.BRAKING_RECOVERED,
                       EventType.BRAKING_DISTANCE_INSUFFICIENT,
                       EventType.DESTINATION_OVERSHOT}:
             messages = {
                 EventType.PROPULSION_LOST: {
                     "en": "Braking propulsion lost. Continuing by inertia; the arrival plan is invalid.",
                     "es": "Propulsión de frenado perdida. Continuación por inercia; el plan de llegada ya no es válido.",
+                },
+                EventType.BRAKING_RECOVERED: {
+                    "en": "Braking recovered automatically. {diagnosis} Arrival remains conditional on propulsion.",
+                    "es": "Frenado recuperado automáticamente. {diagnosis} La llegada depende de mantener la propulsión.",
                 },
                 EventType.BRAKING_DISTANCE_INSUFFICIENT: {
                     "en": "Remaining distance is insufficient to stop at the destination, even if the previous braking capability returns immediately.",
@@ -1516,8 +1521,32 @@ def render_events(state, events, origin_override: str | None = None) -> None:
                 },
             }
             locale = state.os.locale.value
+            data = dict(e.data)
+            if (e.type == EventType.DESTINATION_OVERSHOT
+                    and e.data.get("phase") == "recovered_brake"):
+                messages[EventType.DESTINATION_OVERSHOT] = {
+                    "en": "Destination passed at positive speed. Recovered braking continues.",
+                    "es": "Destino sobrepasado con velocidad positiva. Continúa el frenado recuperado.",
+                }
+            if e.type == EventType.BRAKING_RECOVERED:
+                diagnoses = {
+                    "coast_then_brake": {
+                        "en": "The destination stop is still possible.",
+                        "es": "Todavía es posible detenerse en el destino.",
+                    },
+                    "brake_now": {
+                        "en": "Braking begins at the destination limit.",
+                        "es": "El frenado comienza en el límite del destino.",
+                    },
+                    "emergency_brake": {
+                        "en": "The destination stop is no longer possible; braking begins now.",
+                        "es": "Ya no es posible detenerse en el destino; el frenado comienza ahora.",
+                    },
+                }
+                data["diagnosis"] = diagnoses[e.data["decision"]].get(locale, diagnoses[e.data["decision"]]["en"])
             print(f"[{origin_tag}] [{sev}] {e.type.value} :: "
-                  + messages[e.type].get(locale, messages[e.type]["en"]))
+                  + messages[e.type].get(locale, messages[e.type]["en"]).format_map(
+                      SafeDict(data)))
             continue
         if e.type == EventType.ENGINE_SPEED_SET:
             template = _ENGINE_SPEED_MESSAGES[e.type.value][state.os.locale.value]

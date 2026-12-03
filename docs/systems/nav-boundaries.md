@@ -420,3 +420,20 @@ settle before due job effects; the drone reserve is checked again at resolution.
 These cuts allow ordinary interior work during inertia without changing its
 existing time domains or adding a separate scheduler. Other unsupported
 physical cuts still reject atomically; see [navigation physics](nav-physics.md).
+
+## D2B2-B automatic braking boundary
+
+The physical selector forecasts the trajectory active after productive
+zero-time jobs and electrical regulation. When braking capacity returns in
+inertia, it forecasts the recovered coast or brake instead of the invalid
+nominal endpoint. A job completion can trigger recovery at its resolved cut.
+A loss during recovered coast or brake enters inertia at its effective cut;
+the next positive interval uses the inertial selector. On immediate loss
+during recovery, the inertial forecast is capped at one second so hibernation
+can report the emergency. Effective electrical regulation, rather than a
+separate veto based on stored `brownout`, determines propulsion availability
+alongside the engine and electrical-system requirements. The interrupted paid
+brake remains the deceleration ceiling. An engine at the inclusive 15%
+threshold with immediate positive wear cannot start a zero-duration
+recovery/loss cycle. Physical stop and rollback rules remain active; see
+[navigation physics](nav-physics.md).

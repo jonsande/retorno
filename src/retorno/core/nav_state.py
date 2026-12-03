@@ -190,7 +190,7 @@ class InertialContinuation:
 
 @dataclass(frozen=True, slots=True)
 class RecoveryExecution:
-    """One prepaid recovery, retaining the earlier interrupted-brake history."""
+    """A recovery phase backed by the original paid journey's authority."""
 
     inertial_history: InertialContinuation
     segments: tuple[MotionSegment, ...]
@@ -225,7 +225,7 @@ class RecoveryInterruption:
     execution: RecoveryExecution
     interrupted_elapsed_galactic_s: float
     cut_motion: MotionState
-    cause: Literal["engine_integrity_15"] = "engine_integrity_15"
+    cause: Literal["engine_integrity_15", "operational", "electrical"] = "engine_integrity_15"
 
     def __post_init__(self) -> None:
         self.execution.__post_init__()
@@ -235,7 +235,8 @@ class RecoveryInterruption:
                 or not math.isfinite(self.interrupted_elapsed_galactic_s)
                 or not 0 <= self.interrupted_elapsed_galactic_s < brake.duration_galactic_s
                 or self.cut_motion != sample_segment(brake, self.interrupted_elapsed_galactic_s)
-                or self.cut_motion.beta <= 0 or self.cause != "engine_integrity_15"):
+                or self.cut_motion.beta <= 0
+                or self.cause not in {"engine_integrity_15", "operational", "electrical"}):
             raise ValueError("recovery interruption requires a residual-speed paid brake cut")
 
 
@@ -246,7 +247,7 @@ class RecoveryCoastInterruption:
     execution: RecoveryExecution
     interrupted_elapsed_galactic_s: float
     cut_motion: MotionState
-    cause: Literal["engine_integrity_15"] = "engine_integrity_15"
+    cause: Literal["engine_integrity_15", "operational", "electrical"] = "engine_integrity_15"
 
     def __post_init__(self) -> None:
         self.execution.__post_init__()
@@ -256,7 +257,8 @@ class RecoveryCoastInterruption:
                 or not 0 <= self.interrupted_elapsed_galactic_s <= self.execution.segments[0].duration_galactic_s
                 or self.cut_motion != sample_segment(
                     self.execution.segments[0], self.interrupted_elapsed_galactic_s)
-                or self.cut_motion.beta <= 0 or self.cause != "engine_integrity_15"):
+                or self.cut_motion.beta <= 0
+                or self.cause not in {"engine_integrity_15", "operational", "electrical"}):
             raise ValueError("recovery coast interruption requires an unexecuted paid brake")
 
 

@@ -21,12 +21,11 @@ See the full numerical sufficiency principle in [working-rules.md](working-rules
 
 ## Contracts and invariants
 
-- **Approved D2B2 design; D2B2-A interior work implemented:** ordinary
+- **D2B2-A/B implemented:** ordinary
   interior operations during inertia follow operational state and local
-  conditions rather than galactic-frame speed. Recovered braking is planned
-  to be automatic within the paid journey, without a new authorization or
-  journey charge; D2B2-B has not implemented this yet. Current manual paid
-  recovery still follows the older contract. Owners: [navigation physics](../systems/nav-physics.md),
+  conditions rather than galactic-frame speed. Restored effective braking
+  automatically replans the original paid journey without another authorization
+  or charge. The former manual recovery contract is historical. Owners: [navigation physics](../systems/nav-physics.md),
   [engine and antimatter](../systems/engines-antimatter.md),
   [emergency job risk](../systems/emergency-job-risk.md), and
   [drone charging](../systems/drone-charging.md).
@@ -67,8 +66,8 @@ See the full numerical sufficiency principle in [working-rules.md](working-rules
   [wear](../systems/wear-proper-time.md), the [approved temporal-domain
   policy](../systems/temporal-domain-policy.md), the [ordinary causal design](../systems/ordinary-causal-advance.md),
   and [current status](current-status.md).
-- **Implemented/required:** propulsion spends authorized fuel; interruption
-  and recovery may neither obtain free fuel nor spend absent capsules. Arrival
+- **Implemented/required:** a new journey pays its ordinary fare once;
+  interruption and recovery retain that payment without a new debit or refund. Arrival
   requires a real physical stop at the destination. Owners:
   [engines and antimatter](../systems/engines-antimatter.md) and
   [navigation physics](../systems/nav-physics.md).

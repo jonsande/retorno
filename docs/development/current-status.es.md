@@ -62,8 +62,27 @@ a existir capacidad de frenado. La nave continuó por inercia con la misma beta
 y el mismo combustible; no se afirma recuperación del frenado. Pasaron cuatro
 pruebas nuevas y 127 regresiones directamente relacionadas en ejecuciones
 dirigidas; no se ejecutó la suite general. Véase
-[física de navegación](../systems/nav-physics.es.md). La recuperación automática
-de frenado D2B2-B sigue separada y sin implementar.
+[física de navegación](../systems/nav-physics.es.md). Ese fue el punto de partida D2B2-A.
+
+**D2B2-B implementado localmente, pendiente de revisión:** al restaurarse la
+capacidad efectiva de frenado se replantea y reanuda automáticamente el mismo
+viaje pagado mediante el GameLoop compartido de CLI y Textual. Se retiró del
+motor productivo la preparación manual, evidencia de reparación y secuencia
+de cargos repetidos; los campos históricos de estado siguen presentes por el
+formato de la partida actual. Una copia privada PT002-03 utilizó comandos
+públicos de despliegue, movimiento, reparación, retorno y alimentación: el
+frenado se reanudó mientras seguía activo el retorno, sin reparar motores ni
+cobrar combustible. El retorno terminó durante el frenado. La nave se detuvo
+después de ECHO_7 en el waypoint físico `NAV_PT_0001`, sin llegada ficticia y
+con la misma antimateria. Pruebas dirigidas cubren restauración, pérdidas
+sucesivas, selección de trayectoria, persistencia, trabajos interiores,
+detenciones físicas, cortes de drones y rollback. B1 corrigió la coordinación
+causal y eléctrica, el umbral del 15 % y la resolución del horizonte local; B2
+verificó persistencia y rollback y corrigió el aviso de sobrepaso durante el
+frenado recuperado. Las pruebas dirigidas de cada incremento pasaron; queda
+la validación conjunta sobre el árbol final. No se ejecutó la suite general.
+La salida desde el waypoint corresponde a D2B2-C; las pérdidas propulsivas
+durante aceleración, crucero y transiciones, a D2B2-D.
 
 PT002-03: una copia privada de la partida real posterior al despertar reprodujo
 un deslastre de `power_core` en tiempo cero con SoC del 10 % durante el frenado
@@ -192,8 +211,8 @@ contratos causales, económicos, transaccionales y de conocimiento.
   y evolución externa/narrativa en el orden de la [auditoría temporal](../systems/temporal-bases-audit.es.md).
 - **PT001-06B:** transición causal de supervivencia para la partida afectada
   en tránsito físico; solo están implementadas las protecciones de 06A.
-- **NAV-BRAKE-01B3H-D2B2:** pendiente; conserva el identificador completo del
-  hito antes registrado como D2B2.
+- **NAV-BRAKE-01B3H-D2B2:** A/B implementados localmente; C/D pendientes.
+  Conserva el identificador completo del hito antes registrado como D2B2.
 - **NAV-BRAKE-01C:** pendiente el estado operativo de motores asociado a
   PT001-11.
 - **NAV-BRAKE-02:** pendientes nuevos sonidos, acontecimientos y alertas de

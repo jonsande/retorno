@@ -4,7 +4,7 @@ import pytest
 from unittest.mock import patch
 
 from retorno.config.balance import Balance
-from retorno.core.actions import DroneDeploy, DroneMove, DroneRecall, Repair
+from retorno.core.actions import DroneDeploy, DroneMove, DroneRecall, Repair, PowerShed
 from retorno.core.engine import Engine
 from retorno.io.save_load import load_single_slot, save_single_slot
 from retorno.model.drones import DroneLocation, DroneState, DroneStatus
@@ -12,8 +12,7 @@ from retorno.model.events import EventType
 from retorno.model.jobs import JobStatus, JobType
 from retorno.model.systems import SystemState
 from retorno.runtime.loop import GameLoop
-from tests.test_nav_engine_repair_inertia import repairable_inertia
-from tests.test_nav_engine_second_inertia_repair import second_inertia
+from tests.test_nav_engine_repair_inertia import enqueue_repair, repairable_inertia
 
 
 def _queued(state, job_type):
@@ -79,7 +78,13 @@ def test_deploy_move_repair_and_recall_while_inertia_continues(tmp_path):
 
 @pytest.mark.parametrize("second_cut", [False, True])
 def test_distinct_drone_repairs_can_run_together(second_cut):
-    state = second_inertia("coast") if second_cut else repairable_inertia()
+    state = repairable_inertia()
+    if second_cut:
+        repair = enqueue_repair(state)
+        GameLoop(Engine(), state).advance_interval(repair.eta_s)
+        Engine().apply_action(state, PowerShed("engines"))
+        GameLoop(Engine(), state).advance_interval(1)
+        assert state.ship.physical_transit.inertial_continuation is not None
     core = state.ship.systems["power_core"]
     core.health = .6
     core.state = SystemState.DAMAGED

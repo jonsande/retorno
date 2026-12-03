@@ -203,7 +203,8 @@ class GameLoop:
                     "Physical phase cannot advance at clock resolution", 0.0, [])
             snapped_to_endpoint = False
             physical = self.state.ship.physical_transit
-            if physical is not None and physical.nominal_plan is not None:
+            if (physical is not None and physical.nominal_plan is not None
+                    and not physical.nominal_plan.invalidated):
                 final = physical.nominal_plan.segments[-1]
                 endpoint = final.start.galactic_s + final.duration_galactic_s
                 if abs(requested_end - endpoint) <= 16 * math.ulp(max(1.0, endpoint)):

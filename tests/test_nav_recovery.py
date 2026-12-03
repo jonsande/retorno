@@ -24,9 +24,9 @@ from tests.test_nav_engine_safety_brake import save_and_load
 @pytest.fixture(scope="module")
 def repaired_source():
     game = repairable_inertia()
-    job = enqueue_repair(game)
-    Engine().tick(game, job.eta_s)
-    assert game.jobs.jobs[job.internal_id].status == JobStatus.COMPLETED
+    engine = game.ship.systems["engines"]
+    engine.health = .5
+    engine.state = SystemState.DAMAGED
     assert game.ship.physical_transit.inertial_continuation is not None
     return game
 
@@ -80,7 +80,7 @@ def test_productive_repair_yields_pure_conditional_plan(repaired_source):
     plan = plan_inertial_recovery(game)
     assert plan.decision in {"coast_then_brake", "brake_now", "emergency_brake"}
     assert plan.physical_braking_available and plan.operational_braking_available
-    assert plan.requires_fuel_authorization and plan.operational_outcome_conditional
+    assert not plan.requires_fuel_authorization and plan.operational_outcome_conditional
     assert plan.start == game.ship.physical_transit.motion
     assert plan.destination_id == game.ship.physical_transit.original_destination_id
     assert plan.predicted_stop.beta == 0
@@ -104,10 +104,9 @@ def test_real_repair_changes_no_propulsion_into_conditional_braking_plan():
     job = enqueue_repair(game)
     Engine().tick(game, job.eta_s)
     assert not before.is_current(game)
-    after = plan_inertial_recovery(game)
-    assert after.decision in {"coast_then_brake", "brake_now", "emergency_brake"}
-    assert after.braking_segment is not None
-    assert after.start == game.ship.physical_transit.motion
+    recovery = game.ship.physical_transit.recovery_execution
+    assert recovery is not None
+    assert recovery.segments[-1].end_beta == 0
     assert game.ship.antimatter_capsules == fuel
 
 

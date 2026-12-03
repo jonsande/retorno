@@ -29,10 +29,8 @@ from retorno.core.nav_physics import (MotionSegment, MotionState, TravelPlan, ac
                                       proper_time_between_segment, sample_segment)
 from retorno.core.nav_state import (PhysicalTransitState, PropulsionAuthorization,
                                     NominalTravelState, NominalBrakingSubstitution,
-                                    InertialContinuation, RecoveryExecution, RecoveryIntent,
-                                    RecoveryInterruption, RecoveryCoastInterruption,
-                                    RecoveryAttemptRecord, RecoveryLineage,
-                                    SecondRepairEvidence)
+                                    InertialContinuation, RecoveryExecution,
+                                    RecoveryInterruption, RecoveryCoastInterruption)
 from retorno.core.nav_recovery import RecoveryPlan, plan_inertial_recovery
 from retorno.core.nav_radiation import (RadiationProfile, hull_decay_rate, internal_radiation_rate,
                                         integrate_segment_radiation, integrated_system_wear,
@@ -278,8 +276,7 @@ class Engine:
                 loss_events = self._braking_power_loss_at_entry(staged) if (
                     physical.intent == "brake" and physical.pending_transition is None
                     and physical.inertial_continuation is None
-                    and physical.recovery_execution is None
-                    and not staged.jobs.active_job_ids) else []
+                    and physical.recovery_execution is None) else []
                 physical = staged.ship.physical_transit
                 if loss_events:
                     events = loss_events + self._tick_inertial(staged, dt)
@@ -324,25 +321,32 @@ class Engine:
 
     def _braking_power_loss_at_entry(self, state: GameState) -> list[Event]:
         """Resolve an actual zero-time electrical loss before a paid brake moves."""
-        if not self._physical_propulsion_available(state, "brake"):
-            return []  # An already invalid persisted state is not a new electrical event.
-        # A normal brake has no immediate electrical regulation. Its ordinary
-        # physical prelude will integrate power on the existing transaction.
-        snapshot = capture_power_snapshot(
-            state, self._compute_p_gen(state), self._compute_load_kw(state))
-        if not any(limit.time_s == 0 for limit in power_limits(snapshot)):
-            return []
+        available = self._physical_propulsion_available(state, "brake")
+        if available:
+            snapshot = capture_power_snapshot(
+                state, self._compute_p_gen(state), self._compute_load_kw(state))
+            if not any(limit.time_s == 0 for limit in power_limits(snapshot)):
+                return []
         probe = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
-        probe.ship.power.p_gen_kw = self._compute_p_gen(probe)
-        electrical = self._integrate_power_interval(probe, 0.0)
+        electrical = []
+        if available:
+            probe.ship.power.p_gen_kw = self._compute_p_gen(probe)
+            electrical = self._integrate_power_interval(probe, 0.0)
         if self._physical_propulsion_available(probe, "brake"):
             return []
-        if not electrical or not any(e.data.get("cause") == "load_shed" for e in electrical):
+        if available and not any(e.data.get("cause") == "load_shed" for e in electrical):
             return []
         physical = probe.ship.physical_transit
         assert physical is not None
         if physical.motion.beta <= 0:
             raise RuntimeError("braking power loss has no residual physical motion")
+        if physical.recovery_execution is not None:
+            for item in electrical:
+                self._record_event(probe.events, item)
+            events = self._interrupt_recovery(
+                probe, "electrical" if available else "operational")
+            self._commit_physical_state(state, probe)
+            return [*electrical, *events]
         nominal = physical.nominal_plan
         probe.ship.physical_transit = replace(
             physical, pending_transition="inertia", replan_required=True,
@@ -352,19 +356,13 @@ class Engine:
             probe, EventType.PROPULSION_LOST, Severity.CRITICAL,
             SourceRef(kind="ship", id=probe.ship.ship_id),
             "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
-            data={"cause": "electrical", "destination_id": physical.original_destination_id},
+            data={"cause": "electrical" if available else "operational",
+                  "destination_id": physical.original_destination_id},
         )
         for item in (*electrical, event):
             self._record_event(probe.events, item)
         self._commit_physical_state(state, probe)
         return [*electrical, event]
-
-    @staticmethod
-    def _recovery_jobs_pending(state: GameState) -> bool:
-        """Recovery has no causal job scheduler, even with a deployed drone."""
-        return bool(state.jobs.active_job_ids or any(
-            job.status in {JobStatus.QUEUED, JobStatus.RUNNING}
-            for job in state.jobs.jobs.values()))
 
     def _recovery_braking_capable(self, state: GameState,
                                  recovery: RecoveryExecution) -> bool:
@@ -372,6 +370,22 @@ class Engine:
         maximum = abs(recovery.inertial_history.interrupted_segment.proper_acceleration_m_s2)
         requested = abs(recovery.segments[-1].proper_acceleration_m_s2)
         return requested <= maximum and self._physical_propulsion_available(state, "brake")
+
+    def _recovery_wear_at_threshold(self, state: GameState) -> bool:
+        """The inclusive 15% brake cannot move into positive immediate wear."""
+        engine = state.ship.systems["engines"]
+        if engine.health > Balance.ENGINE_EMERGENCY_BRAKE_MIN_HEALTH:
+            return False
+        snapshot = capture_power_snapshot(
+            state, self._compute_p_gen(state), self._compute_load_kw(state))
+        return ordinary_wear_rate(
+            engine, snapshot.sampled_quality,
+            snapshot.brownout and snapshot.brownout_sustained_s
+            >= Balance.BROWNOUT_SUSTAINED_AFTER_S,
+            internal_radiation_rate(state.ship.radiation_env_rad_per_s,
+                                    state.ship.hull_integrity),
+            in_transit=True, op_mode=state.ship.op_mode,
+            god_active=state.os.god_active) > 0
 
     def prepare_physical_segment(
         self, state: GameState, segment: MotionSegment, destination_id: str,
@@ -460,31 +474,10 @@ class Engine:
         self, state: GameState, plan: RecoveryPlan | None = None, *,
         proper_deceleration_m_s2: float | None = None,
     ) -> PhysicalTransitState:
-        """Authorize one current inertial recovery and debit its brake once."""
+        """Install a forward recovery using the original journey's paid authority."""
         physical = state.ship.physical_transit
         if physical is None or physical.inertial_continuation is None:
             raise RuntimeError("recovery requires an interrupted physical brake")
-        current_interruption = (physical.recovery_interruption
-                                or physical.recovery_coast_interruption)
-        if current_interruption is not None:
-            manual = physical.recovery_intent
-            if (manual is None or manual.status != "pending"
-                    or manual.job_id is not None
-                    or not self._current_repair_completed(state, physical)):
-                raise RuntimeError("interrupted recovery requires a new manual authorization and repair")
-        armed = physical.recovery_intent
-        if armed is not None:
-            if (armed.status != "pending"
-                    or armed.destination_id != physical.original_destination_id):
-                raise RuntimeError("recovery intent is not pending for this destination")
-            if armed.job_id is not None:
-                job = state.jobs.jobs.get(armed.job_id)
-                if job is None or job.status != JobStatus.COMPLETED:
-                    raise RuntimeError("recovery intent lacks its completed engine repair")
-            if proper_deceleration_m_s2 is not None and armed.job_id is not None:
-                raise RuntimeError("armed recovery requires its historical deceleration")
-        if self._recovery_jobs_pending(state):
-            raise RuntimeError("recovery requires completed physical repair jobs")
         plan = (plan_inertial_recovery(
             state, proper_deceleration_m_s2=proper_deceleration_m_s2)
             if plan is None else plan)
@@ -496,249 +489,95 @@ class Engine:
         if (plan.decision not in {"coast_then_brake", "brake_now", "emergency_brake"}
                 or not plan.physical_braking_available
                 or not plan.operational_braking_available
-                or not plan.requires_fuel_authorization
                 or not plan.segments or plan.start != physical.motion
                 or plan.destination_id != physical.original_destination_id
                 or not self._physical_propulsion_available(state, "brake")):
             raise RuntimeError("recovery plan does not authorize propulsion")
-        # The existing electrical gate is a prerequisite, not an alternate tariff.
-        snapshot = capture_power_snapshot(
-            state, self._compute_p_gen(state), self._compute_load_kw(state))
-        if (state.os.god_active or snapshot.brownout or snapshot.brownout_sustained_s
-                or snapshot.low_q_shed_timer_s or snapshot.generation_kw < snapshot.load_kw
-                or snapshot.sampled_quality != 1.0):
-            raise RuntimeError("recovery electrical supply is unavailable")
         braking = plan.braking_segment
         assert braking is not None
         maximum = abs(physical.inertial_continuation.interrupted_segment.proper_acceleration_m_s2)
         if abs(braking.proper_acceleration_m_s2) > maximum:
             raise RuntimeError("recovery deceleration exceeds verified physical capacity")
-        speeds = [speed for speed in Balance.ENGINE_SPEED_FUEL_MULTIPLIERS
-                  if speed >= max(braking.start.beta, braking.end_beta)]
-        if not speeds:
-            raise RuntimeError("recovery has no supported pricing speed")
-        pricing_speed = min(speeds)
-        origin_id = state.ship.transit_from or state.ship.current_node_id
-        distance_ly = distance_between_nodes_ly(
-            state.world, origin_id, plan.destination_id)
-        if distance_ly is None or distance_ly <= 0:
-            raise RuntimeError("recovery route geometry is unavailable")
-        price = self.engine_fuel_cost(state, distance_ly, pricing_speed)
-        if (not math.isfinite(price) or price <= 0
-                or not math.isfinite(state.ship.antimatter_capsules)
-                or state.ship.antimatter_capsules < price):
-            raise RuntimeError("recovery requires available prepaid antimatter")
-        if armed is not None and price > armed.max_capsules:
-            raise RuntimeError("recovery exceeds its authorized spending limit")
-        receipt = PropulsionAuthorization(braking, plan.destination_id, pricing_speed, price)
+        history = physical.inertial_continuation
+        previous_receipt = history.propulsion_receipt
+        if history.nominal_plan is not None:
+            pricing_speed = history.nominal_plan.pricing_speed
+            paid = history.nominal_plan.capsules_paid
+        elif previous_receipt is not None:
+            pricing_speed = previous_receipt.pricing_speed
+            paid = previous_receipt.capsules_paid
+        elif physical.recovery_coast_interruption is not None:
+            prior = physical.recovery_coast_interruption.execution.authorization
+            pricing_speed, paid = prior.pricing_speed, prior.capsules_paid
+        else:
+            raise RuntimeError("recovery lost its original paid journey")
+        receipt = PropulsionAuthorization(braking, plan.destination_id, pricing_speed, paid)
         recovery = RecoveryExecution(physical.inertial_continuation, plan.segments, receipt)
-        lineage = physical.recovery_lineage
-        if current_interruption is not None:
-            if lineage is None:
-                previous = current_interruption.execution
-                previous_record = RecoveryAttemptRecord(
-                    1, armed.paid_predecessor_id or 1, previous.authorization,
-                    "interrupted_brake" if physical.recovery_interruption is not None
-                    else "interrupted_coast", current_interruption.cut_motion,
-                    abs(previous.segments[-1].proper_acceleration_m_s2)
-                    if physical.recovery_interruption is not None else None)
-                lineage = RecoveryLineage.first(
-                    state.ship.transit_from or state.ship.current_node_id,
-                    physical.original_destination_id, previous_record)
-            lineage = lineage.append(RecoveryAttemptRecord(
-                lineage.attempt_count + 1, armed.attempt_id, receipt, "active"))
         staged = deepcopy(state)
-        staged.ship.antimatter_capsules -= price
         staged.ship.physical_transit = PhysicalTransitState(
             plan.segments[0], 0.0, plan.destination_id,
             "coast" if len(plan.segments) == 2 else "brake",
             braking_started=True, recovery_execution=recovery,
-            recovery_intent=(replace(armed, status="used", outcome="prepared")
-                             if armed is not None else None),
-            recovery_lineage=lineage,
         )
         self._commit_physical_state(state, staged)
         assert state.ship.physical_transit is not None
         return state.ship.physical_transit
 
-    def arm_inertial_recovery(
-        self, state: GameState, job_id: str, *, max_capsules: float,
-    ) -> RecoveryIntent:
-        """Persist one unpaid historical-brake attempt for a real repair job."""
-        physical = state.ship.physical_transit
-        if (physical is None or physical.inertial_continuation is None
-                or physical.recovery_execution is not None
-                or physical.recovery_interruption is not None
-                or physical.recovery_coast_interruption is not None
-                or (physical.recovery_intent is not None
-                    and physical.recovery_intent.status != "cancelled")):
-            raise RuntimeError("arming requires uncommitted physical inertia")
-        physical.__post_init__()
-        if (physical.motion.beta <= 0 or state.clock.t != physical.motion.galactic_s
-                or state.clock.ship_elapsed_s != physical.motion.proper_s):
-            raise RuntimeError("arming requires positive speed and aligned clocks")
-        origin_id = state.ship.transit_from or state.ship.current_node_id
-        destination_id = physical.original_destination_id
-        if (destination_id not in (state.world.known_nodes | set(state.world.known_intel))
-                or distance_between_nodes_ly(state.world, origin_id, destination_id) is None):
-            raise RuntimeError("arming requires the known original destination")
-        job = state.jobs.jobs.get(job_id)
-        drone = state.ship.drones.get(job.owner_id) if job is not None else None
-        engines = state.ship.systems.get("engines")
-        if (job is None or job.internal_id != job_id
-                or job_id not in state.jobs.active_job_ids
-                or job.job_type != JobType.REPAIR_SYSTEM
-                or job.status not in {JobStatus.QUEUED, JobStatus.RUNNING}
-                or job.target is None or job.target.kind != "ship_system"
-                or job.target.id != "engines" or engines is None
-                or drone is None or drone.status != DroneStatus.DEPLOYED
-                or drone.location.kind != "ship_sector"
-                or canonical_ship_sector_id(drone.location.id)
-                != canonical_ship_sector_id(engines.sector_id)):
-            raise RuntimeError("arming requires one active productive engine repair")
-        previous = physical.recovery_intent
-        if previous is not None and previous.job_id == job_id:
-            raise RuntimeError("a cancelled repair authorization cannot be reused")
-        intent = RecoveryIntent(
-            job_id, destination_id, True, max_capsules,
-            attempt_id=previous.attempt_id + 1 if previous is not None else 1,
-            previous_cancelled=(previous.attempt_id, previous.job_id, previous.outcome)
-            if previous is not None else None,
-        )
-        state.ship.physical_transit = replace(physical, recovery_intent=intent)
-        return intent
-
-    def authorize_manual_inertial_recovery(
-        self, state: GameState, *, max_capsules: float,
-    ) -> RecoveryIntent:
-        """Issue a distinct unpaid authorization without requiring another repair."""
-        physical = state.ship.physical_transit
-        if (physical is None or physical.inertial_continuation is None
-                or physical.recovery_execution is not None
-                or (physical.recovery_intent is not None
-                    and physical.recovery_intent.status not in {"cancelled", "used"})):
-            raise RuntimeError("manual authorization requires uncommitted physical inertia")
-        if ((physical.recovery_interruption is not None
-             or physical.recovery_coast_interruption is not None)
-                and (not self._current_repair_completed(state, physical)
-                     or not self._physical_propulsion_available(state, "brake"))):
-            raise RuntimeError("recovery requires a completed engine repair after its current cut")
-        physical.__post_init__()
-        if (physical.motion.beta <= 0 or state.clock.t != physical.motion.galactic_s
-                or state.clock.ship_elapsed_s != physical.motion.proper_s
-                or self._recovery_jobs_pending(state)):
-            raise RuntimeError("manual authorization requires aligned job-free inertia")
-        origin_id = state.ship.transit_from or state.ship.current_node_id
-        destination_id = physical.original_destination_id
-        if (destination_id not in (state.world.known_nodes | set(state.world.known_intel))
-                or distance_between_nodes_ly(state.world, origin_id, destination_id) is None):
-            raise RuntimeError("manual authorization requires the known original destination")
-        previous = physical.recovery_intent
-        intent = RecoveryIntent(
-            None, destination_id, True, max_capsules,
-            attempt_id=previous.attempt_id + 1 if previous is not None else (
-                2 if physical.recovery_interruption is not None
-                or physical.recovery_coast_interruption is not None else 1),
-            previous_cancelled=(previous.attempt_id, previous.job_id, previous.outcome)
-            if previous is not None else ((1, None, "legacy_paid_recovery")
-                if physical.recovery_interruption is not None
-                or physical.recovery_coast_interruption is not None else None),
-            paid_predecessor_id=(
-                (previous.attempt_id if previous.status == "used"
-                 else previous.paid_predecessor_id)
-                if previous is not None else 1)
-            if physical.recovery_interruption is not None
-            or physical.recovery_coast_interruption is not None else None,
-        )
-        state.ship.physical_transit = replace(physical, recovery_intent=intent)
-        return intent
-
-    @staticmethod
-    def _current_repair_completed(state: GameState,
-                                  physical: PhysicalTransitState) -> bool:
-        """Require a productive completion witnessed by the post-cut scheduler."""
-        evidence = physical.second_repair_evidence
-        if evidence is None:
-            return False
-        physical.__post_init__()
-        job = state.jobs.jobs.get(evidence.job_internal_id)
-        return bool(
-            job is not None and job.internal_id == evidence.job_internal_id
-            and job.status == JobStatus.COMPLETED
-            and job.terminal_seq == evidence.terminal_seq
-            and job.job_type == JobType.REPAIR_SYSTEM
-            and job.target is not None and job.target.kind == "ship_system"
-            and job.target.id == "engines"
-            and evidence.job_internal_id not in state.jobs.active_job_ids
-            and state.clock.t >= evidence.completed_galactic_s)
-
-    @staticmethod
-    def _record_recovery_repair_evidence(
-        state: GameState, resolved_job_ids: tuple[str, ...],
-        engine_health_before: float,
-    ) -> None:
-        """Bind an applied repair to the current cut on the staged state."""
-        physical = state.ship.physical_transit
-        assert physical is not None
-        interrupted = physical.recovery_interruption
-        coast_interrupted = physical.recovery_coast_interruption
-        source = interrupted if interrupted is not None else coast_interrupted
-        if source is None:
-            return
-        for job_id in resolved_job_ids:
-            job = state.jobs.jobs[job_id]
-            if (job.status != JobStatus.COMPLETED
-                    or job.job_type != JobType.REPAIR_SYSTEM
-                    or job.target is None or job.target.kind != "ship_system"
-                    or job.target.id != "engines" or job.terminal_seq is None):
-                continue
-            health_after = state.ship.systems["engines"].health
-            if health_after <= engine_health_before:
-                continue
-            evidence = SecondRepairEvidence(
-                "brake" if interrupted is not None else "coast",
-                source.cut_motion, source.execution.authorization,
-                job_id, job.terminal_seq, state.clock.t,
-                engine_health_before, health_after)
-            state.ship.physical_transit = replace(
-                physical, second_repair_evidence=evidence)
-            return
-
-    def cancel_manual_inertial_recovery(self, state: GameState) -> RecoveryIntent:
-        """End an unused manual authorization so a new one may be issued."""
+    def _resume_inertial_braking(self, state: GameState) -> list[Event]:
+        """Resume the paid journey at the first causally resolved capable state."""
         physical = state.ship.physical_transit
         if physical is None or physical.inertial_continuation is None:
-            raise RuntimeError("manual cancellation requires physical inertia")
-        intent = physical.recovery_intent
-        if intent is None or intent.status != "pending" or intent.job_id is not None:
-            raise RuntimeError("only a pending manual authorization can be cancelled")
-        cancelled = replace(intent, status="cancelled", outcome="manual_cancelled")
-        state.ship.physical_transit = replace(physical, recovery_intent=cancelled)
-        return cancelled
+            return []
+        if not self._physical_propulsion_available(state, "brake"):
+            return []
+        if self._recovery_wear_at_threshold(state):
+            return []
+        plan = plan_inertial_recovery(state)
+        if plan.decision not in {"coast_then_brake", "brake_now", "emergency_brake"}:
+            return []
+        self.prepare_inertial_recovery(state, plan)
+        event = self._make_event(
+            state, EventType.BRAKING_RECOVERED, Severity.WARN,
+            SourceRef(kind="ship", id=state.ship.ship_id),
+            "Braking recovered automatically; arrival diagnosis revised",
+            data={"decision": plan.decision, "destination_id": plan.destination_id,
+                  "predicted_stop_m": plan.predicted_stop.distance_m,
+                  "conditional": True},
+        )
+        self._record_event(state.events, event)
+        return [event]
 
-    def _settle_recovery_intent(self, state: GameState,
-                                resolved_job_ids: tuple[str, ...]) -> None:
-        """Attempt once, after the productive repair outcome has been applied."""
+    def _interrupt_recovery(self, state: GameState, cause: str) -> list[Event]:
         physical = state.ship.physical_transit
-        assert physical is not None
-        intent = physical.recovery_intent
-        if intent is None or intent.status != "pending" or intent.job_id not in resolved_job_ids:
-            return
-        job = state.jobs.jobs.get(intent.job_id)
-        if job is None or job.status != JobStatus.COMPLETED:
-            outcome = "repair_not_completed"
-        elif self._recovery_jobs_pending(state):
-            outcome = "concurrent_jobs"
-        else:
-            try:
-                self.prepare_inertial_recovery(state)
-                return
-            except (RuntimeError, ValueError):
-                outcome = "authorization_unavailable"
-        current = state.ship.physical_transit
-        assert current is not None
+        assert physical is not None and physical.recovery_execution is not None
+        if physical.motion.beta <= 0:
+            return []
+        spent = replace(physical.recovery_execution, invalidated=True)
+        coast = physical.intent == "coast"
+        interruption = (RecoveryCoastInterruption(
+            spent, physical.elapsed_galactic_s, physical.motion, cause) if coast else None)
+        brake_interruption = (None if coast else RecoveryInterruption(
+            spent, physical.elapsed_galactic_s, physical.motion, cause))
+        lineage = physical.recovery_lineage
+        if lineage is not None:
+            lineage = lineage.replace_last(replace(
+                lineage.recent[-1],
+                outcome="interrupted_coast" if coast else "interrupted_brake",
+                cut_motion=physical.motion,
+                demonstrated_deceleration_m_s2=(None if coast else abs(
+                    spent.segments[-1].proper_acceleration_m_s2))))
         state.ship.physical_transit = replace(
-            current, recovery_intent=replace(intent, status="cancelled", outcome=outcome))
+            physical, recovery_execution=spent, replan_required=True,
+            pending_transition="inertia", recovery_interruption=brake_interruption,
+            recovery_coast_interruption=interruption, recovery_lineage=lineage,
+            second_repair_evidence=None)
+        event = self._make_event(
+            state, EventType.PROPULSION_LOST, Severity.CRITICAL,
+            SourceRef(kind="ship", id=state.ship.ship_id),
+            "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
+            data={"cause": cause, "destination_id": physical.original_destination_id})
+        self._record_event(state.events, event)
+        return [event]
 
     def _tick_recovery(self, state: GameState, dt: float) -> list[Event]:
         """Cross the paid coast/brake boundary on one private transaction."""
@@ -751,51 +590,51 @@ class Engine:
         recovery = physical.recovery_execution
         if recovery.completed or recovery.invalidated:
             raise RuntimeError("recovery is completed or invalidated")
-        if self._recovery_jobs_pending(state):
-            raise RuntimeError("recovery cannot advance pending physical jobs")
         final = recovery.segments[-1]
         requested_end = state.clock.t + dt
         final_time = final.start.galactic_s + final.duration_galactic_s
+        if abs(requested_end - final_time) <= 16 * math.ulp(max(1.0, final_time)):
+            requested_end = final_time
         if (not math.isfinite(requested_end) or requested_end == state.clock.t
                 or requested_end > final_time):
             raise RuntimeError("recovery tick exceeds its physical horizon")
+        staged = deepcopy(state)
+        _, events = self._begin_physical_job_slice(staged)
+        staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
+        electrical = self._integrate_power_interval(staged, 0.0)
+        events.extend(electrical)
+        for event in events:
+            if not any(event is prior for prior in staged.events.recent):
+                self._record_event(staged.events, event)
+        physical = staged.ship.physical_transit
+        assert physical is not None and physical.recovery_execution is not None
+        recovery = physical.recovery_execution
+        if not self._recovery_braking_capable(staged, recovery):
+            electrical_loss = any(
+                event.data.get("cause") == "load_shed"
+                and event.source.id in {"engines", "power_core", "energy_distribution"}
+                for event in electrical)
+            events.extend(self._interrupt_recovery(
+                staged, "electrical" if electrical_loss else "operational"))
+            events.extend(self._tick_inertial(staged, dt))
+            self._commit_physical_state(state, staged)
+            return events
         # A paid wait can begin exactly at the inclusive braking threshold.
         # Positive ordinary wear then makes the first loss a zero-time cut.
-        engine = state.ship.systems["engines"]
-        if (physical.intent == "coast"
-                and engine.health == Balance.ENGINE_EMERGENCY_BRAKE_MIN_HEALTH
-                and engine.base_decay_per_s > 0):
-            if not self._recovery_braking_capable(state, recovery):
-                raise RuntimeError("recovery braking capacity is no longer operational")
-            staged = deepcopy(state)
-            spent = replace(recovery, invalidated=True)
-            lineage = physical.recovery_lineage
-            if lineage is not None:
-                lineage = lineage.replace_last(replace(
-                    lineage.recent[-1], outcome="interrupted_coast",
-                    cut_motion=physical.motion,
-                    demonstrated_deceleration_m_s2=None))
-            staged.ship.physical_transit = replace(
-                physical, recovery_execution=spent, replan_required=True,
-                pending_transition="inertia",
-                recovery_coast_interruption=RecoveryCoastInterruption(
-                    spent, physical.elapsed_galactic_s, physical.motion),
-                recovery_lineage=lineage, second_repair_evidence=None,
-            )
-            events = self._tick_inertial(staged, dt)
+        if self._recovery_wear_at_threshold(staged):
+            events.extend(self._interrupt_recovery(staged, "engine_integrity_15"))
+            events.extend(self._tick_inertial(staged, dt))
             self._commit_physical_state(state, staged)
             return events
         remaining = dt
-        staged = deepcopy(state)
-        events: list[Event] = []
         while remaining > 0:
             active = staged.ship.physical_transit
             assert active is not None and active.recovery_execution is not None
-            if self._recovery_jobs_pending(staged):
-                raise RuntimeError("recovery cannot advance pending physical jobs")
             if (active.intent == "brake"
                     and not self._recovery_braking_capable(staged, active.recovery_execution)):
-                raise RuntimeError("recovery braking capacity is no longer available")
+                events.extend(self._interrupt_recovery(staged, "operational"))
+                events.extend(self._tick_inertial(staged, remaining))
+                break
             segment = active.active_segment
             available = segment.duration_galactic_s - active.elapsed_galactic_s
             if available <= 0:
@@ -817,9 +656,13 @@ class Engine:
                 recovery = active.recovery_execution
                 if recovery.phase_index == 0 and len(recovery.segments) == 2:
                     brake = recovery.segments[1]
-                    if (brake.start != active.motion
-                            or not self._recovery_braking_capable(staged, recovery)):
-                        raise RuntimeError("recovery braking point is no longer operational")
+                    if brake.start != active.motion:
+                        raise RuntimeError("recovery braking point is discontinuous")
+                    if not self._recovery_braking_capable(staged, recovery):
+                        events.extend(self._interrupt_recovery(staged, "operational"))
+                        if remaining:
+                            events.extend(self._tick_inertial(staged, remaining))
+                        break
                     staged.ship.physical_transit = replace(
                         active, active_segment=brake, elapsed_galactic_s=0.0,
                         intent="brake", recovery_execution=replace(recovery, phase_index=1))
@@ -1146,12 +989,9 @@ class Engine:
             due = self._next_job_completion_s(staged, interval)
             if due == 0:
                 self._advance_job_timers(staged, interval, 0.0)
-                health_before_repair = staged.ship.systems["engines"].health
-                finished_events, resolved_ids = self._resolve_job_interval(
+                finished_events, _ = self._resolve_job_interval(
                     staged, interval, revalidate_drone_reserve=True)
                 finished_events.extend(self._update_drone_battery_alerts(staged))
-                self._record_recovery_repair_evidence(
-                    staged, resolved_ids, health_before_repair)
                 if any(staged.jobs.jobs[key].status == JobStatus.RUNNING
                        and staged.jobs.jobs[key].eta_s <= 0
                        for key in interval.job_keys):
@@ -1160,13 +1000,31 @@ class Engine:
                     if not any(event is prior for prior in staged.events.recent):
                         self._record_event(staged.events, event)
                 events.extend(finished_events)
-                self._settle_recovery_intent(staged, resolved_ids)
+                staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
+                electrical = self._integrate_power_interval(staged, 0.0)
+                for event in electrical:
+                    if not any(event is prior for prior in staged.events.recent):
+                        self._record_event(staged.events, event)
+                events.extend(electrical)
+                events.extend(self._resume_inertial_braking(staged))
                 recovery = staged.ship.physical_transit.recovery_execution
                 if recovery is not None and not recovery.invalidated:
                     events.extend(self._tick_recovery(staged, remaining))
                     remaining = 0.0
                     break
                 continue
+            staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
+            electrical = self._integrate_power_interval(staged, 0.0)
+            for event in electrical:
+                if not any(event is prior for prior in staged.events.recent):
+                    self._record_event(staged.events, event)
+            events.extend(electrical)
+            resumed = self._resume_inertial_braking(staged)
+            if resumed:
+                events.extend(resumed)
+                events.extend(self._tick_recovery(staged, remaining))
+                remaining = 0.0
+                break
             step = min(remaining, due if due is not None else math.inf)
             physical = staged.ship.physical_transit
             assert physical is not None
@@ -1213,24 +1071,26 @@ class Engine:
                 staged, step, prepared_job_interval=interval, _staged=True))
             if interval.job_keys:
                 self._advance_job_timers(staged, interval, step)
-                health_before_repair = staged.ship.systems["engines"].health
-                finished_events, resolved_ids = self._resolve_job_interval(
+                finished_events, _ = self._resolve_job_interval(
                     staged, interval, revalidate_drone_reserve=True)
                 finished_events.extend(self._update_drone_battery_alerts(staged))
-                self._record_recovery_repair_evidence(
-                    staged, resolved_ids, health_before_repair)
                 for event in finished_events:
                     if not any(event is prior for prior in staged.events.recent):
                         self._record_event(staged.events, event)
                 events.extend(finished_events)
             remaining = max(0.0, remaining - step)
-            if interval.job_keys:
-                self._settle_recovery_intent(staged, resolved_ids)
-                recovery = staged.ship.physical_transit.recovery_execution
-                if recovery is not None and not recovery.invalidated:
-                    if remaining:
-                        events.extend(self._tick_recovery(staged, remaining))
-                    remaining = 0.0
+            staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
+            electrical = self._integrate_power_interval(staged, 0.0)
+            for event in electrical:
+                if not any(event is prior for prior in staged.events.recent):
+                    self._record_event(staged.events, event)
+            events.extend(electrical)
+            events.extend(self._resume_inertial_braking(staged))
+            recovery = staged.ship.physical_transit.recovery_execution
+            if recovery is not None and not recovery.invalidated:
+                if remaining:
+                    events.extend(self._tick_recovery(staged, remaining))
+                remaining = 0.0
         self._commit_physical_state(state, staged)
         return events
 
@@ -1247,20 +1107,23 @@ class Engine:
             return horizon_s
         if (physical.intent == "brake" and physical.pending_transition is None
                 and physical.inertial_continuation is None
-                and physical.recovery_execution is None
-                and not state.jobs.active_job_ids):
+                and physical.recovery_execution is None):
             # A zero-time electrical loss invalidates the powered forecast.
             # Forecast the resulting inertia for at most one ordinary tick so
             # hibernation sees the emergency before paying a long coast.
             snapshot = capture_power_snapshot(
                 state, self._compute_p_gen(state), self._compute_load_kw(state))
-            if any(limit.time_s == 0 for limit in power_limits(snapshot)):
+            if (not self._physical_propulsion_available(state, "brake")
+                    or any(limit.time_s == 0 for limit in power_limits(snapshot))):
                 probe = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
                 if self._braking_power_loss_at_entry(probe):
                     return self.next_physical_step(probe, min(horizon_s, 1.0))
         if (physical.pending_transition is None
                 and physical.inertial_continuation is None
-                and not state.jobs.active_job_ids):
+                and not state.jobs.active_job_ids
+                and (physical.recovery_execution is None
+                     or (self._recovery_braking_capable(state, physical.recovery_execution)
+                         and not self._recovery_wear_at_threshold(state)))):
             # With no zero-time work or electrical regulation, the productive
             # scheduler's prelude cannot alter the forecast. Read the state
             # directly instead of cloning the whole discovered universe.
@@ -1278,6 +1141,11 @@ class Engine:
                     raise RuntimeError("Physical segment has an unresolved forecast")
                 if selection.advance_galactic_s <= 0:
                     raise RuntimeError("Physical causal forecast cannot advance the clock")
+                if (len(selection.causes) == 1
+                        and selection.causes[0].limit.kind == "requested_horizon"
+                        and 0 <= horizon_s - selection.advance_galactic_s
+                        <= 4 * math.ulp(max(1.0, horizon_s))):
+                    return horizon_s
                 return min(horizon_s, selection.advance_galactic_s)
         if physical.pending_transition == "safety_brake":
             staged = deepcopy(state)
@@ -1322,7 +1190,24 @@ class Engine:
                 )
         self._begin_physical_job_slice(staged)
         staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
-        self._integrate_power_interval(staged, 0.0)
+        electrical = self._integrate_power_interval(staged, 0.0)
+        physical = staged.ship.physical_transit
+        assert physical is not None
+        recovery = physical.recovery_execution
+        if (recovery is not None and not recovery.invalidated
+                and physical.pending_transition is None
+                and (not self._recovery_braking_capable(staged, recovery)
+                     or self._recovery_wear_at_threshold(staged))):
+            electrical_loss = any(
+                event.data.get("cause") == "load_shed"
+                and event.source.id in {"engines", "power_core", "energy_distribution"}
+                for event in electrical)
+            cause = ("electrical" if electrical_loss else
+                     "engine_integrity_15" if self._recovery_wear_at_threshold(staged)
+                     else "operational")
+            self._interrupt_recovery(staged, cause)
+            return self.next_physical_step(staged, min(horizon_s, 1.0))
+        self._resume_inertial_braking(staged)
         state = staged
         physical = state.ship.physical_transit
         assert physical is not None
@@ -1339,6 +1224,11 @@ class Engine:
             raise RuntimeError("Physical segment has an unresolved forecast")
         if selection.advance_galactic_s <= 0:
             raise RuntimeError("Physical causal forecast cannot advance the clock")
+        if (len(selection.causes) == 1
+                and selection.causes[0].limit.kind == "requested_horizon"
+                and 0 <= horizon_s - selection.advance_galactic_s
+                <= 4 * math.ulp(max(1.0, horizon_s))):
+            return horizon_s
         return min(horizon_s, selection.advance_galactic_s)
 
     def _begin_physical_job_slice(self, state: GameState) -> tuple[_JobInterval, list[Event]]:
@@ -1351,10 +1241,8 @@ class Engine:
             if self._next_job_completion_s(state, interval) != 0:
                 return interval, events
             self._advance_job_timers(state, interval, 0.0)
-            health_before = state.ship.systems["engines"].health
             finished, resolved = self._resolve_job_interval(
                 state, interval, revalidate_drone_reserve=True)
-            self._record_recovery_repair_evidence(state, resolved, health_before)
             events.extend(finished)
             events.extend(self._update_drone_battery_alerts(state))
             if not resolved:
@@ -1696,6 +1584,14 @@ class Engine:
             origin.z_ly + fraction * (destination.z_ly - origin.z_ly),
         )
         events: list[Event] = list(instant_events)
+        if (recovery is not None and pending_transition == "inertia"
+                and engine_boundary is not None):
+            events.append(self._make_event(
+                staged, EventType.PROPULSION_LOST, Severity.CRITICAL,
+                SourceRef(kind="ship", id=staged.ship.ship_id),
+                "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
+                data={"cause": "engine_integrity_15",
+                      "destination_id": physical.original_destination_id}))
         run_lore_scheduler_tick(staged)
         staged.ship.power.p_gen_kw = generation
         power_events = self._integrate_power_interval(staged, proper_dt)
@@ -1780,10 +1676,8 @@ class Engine:
             self._apply_health_state(system, staged, events, cause="degradation")
         if prepared_job_interval is None and job_interval is not None:
             self._advance_job_timers(staged, job_interval, dt)
-            health_before = staged.ship.systems["engines"].health
-            finished, resolved = self._resolve_job_interval(
+            finished, _ = self._resolve_job_interval(
                 staged, job_interval, revalidate_drone_reserve=True)
-            self._record_recovery_repair_evidence(staged, resolved, health_before)
             events.extend(finished)
             events.extend(self._update_drone_battery_alerts(staged))
         internal = internal_radiation_rate(staged.ship.radiation_env_rad_per_s,
@@ -1795,20 +1689,34 @@ class Engine:
                                           staged.ship.power.power_quality))
         active_after = staged.ship.physical_transit
         assert active_after is not None
-        if (physical.intent == "brake" and inertia is None and recovery is None
+        electrical_propulsion_loss = any(
+            event.data.get("cause") == "load_shed"
+            and event.source.id in {"engines", "power_core", "energy_distribution"}
+            for event in power_events)
+        if (physical.intent == "brake" and inertia is None
                 and end.beta > 0 and active_after.pending_transition is None
                 and not self._physical_propulsion_available(staged, "brake")):
-            paid = active_after.nominal_plan
-            staged.ship.physical_transit = replace(
-                active_after, pending_transition="inertia", replan_required=True,
-                nominal_plan=replace(paid, invalidated=True) if paid is not None else None,
-            )
-            events.append(self._make_event(
-                staged, EventType.PROPULSION_LOST, Severity.CRITICAL,
-                SourceRef(kind="ship", id=staged.ship.ship_id),
-                "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
-                data={"cause": "operational", "destination_id": physical.original_destination_id},
-            ))
+            if recovery is not None:
+                events.extend(self._interrupt_recovery(
+                    staged, "electrical" if electrical_propulsion_loss else "operational"))
+            else:
+                paid = active_after.nominal_plan
+                staged.ship.physical_transit = replace(
+                    active_after, pending_transition="inertia", replan_required=True,
+                    nominal_plan=replace(paid, invalidated=True) if paid is not None else None,
+                )
+                events.append(self._make_event(
+                    staged, EventType.PROPULSION_LOST, Severity.CRITICAL,
+                    SourceRef(kind="ship", id=staged.ship.ship_id),
+                    "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
+                    data={"cause": "electrical" if electrical_propulsion_loss else "operational",
+                          "destination_id": physical.original_destination_id},
+                ))
+        if (recovery is not None and physical.intent == "coast" and end.beta > 0
+                and active_after.pending_transition is None
+                and not self._recovery_braking_capable(staged, recovery)):
+            events.extend(self._interrupt_recovery(
+                staged, "electrical" if electrical_propulsion_loss else "operational"))
         if inertia is not None and end.beta > 0:
             route_remaining_before = route_m - now.distance_m
             route_remaining_after = route_m - end.distance_m
@@ -1823,18 +1731,28 @@ class Engine:
                     "Even immediate restoration of the previous braking capability cannot stop at the destination",
                     data={"destination_id": physical.original_destination_id},
                 ))
-            if route_remaining_before >= 0 > route_remaining_after:
-                events.append(self._make_event(
-                    staged, EventType.DESTINATION_OVERSHOT, Severity.CRITICAL,
-                    SourceRef(kind="ship", id=staged.ship.ship_id),
-                    "Destination passed at positive speed; inertial travel continues",
-                    data={"destination_id": physical.original_destination_id},
-                ))
+        crossed_destination = now.distance_m < route_m <= end.distance_m
+        recovered_overshoot = (recovery is not None and crossed_destination
+                               and sample_segment(
+                                   recovery.segments[-1],
+                                   recovery.segments[-1].duration_galactic_s,
+                               ).distance_m > route_m + self._nominal_distance_tolerance(route_m))
+        if (crossed_destination and inertia is not None and end.beta > 0) or recovered_overshoot:
+            events.append(self._make_event(
+                staged, EventType.DESTINATION_OVERSHOT, Severity.CRITICAL,
+                SourceRef(kind="ship", id=staged.ship.ship_id),
+                ("Destination passed at positive speed; recovered braking continues"
+                 if recovered_overshoot else
+                 "Destination passed at positive speed; inertial travel continues"),
+                data={"destination_id": physical.original_destination_id,
+                      "phase": "recovered_brake" if recovered_overshoot else "inertia"},
+            ))
         from retorno.core.structural_recovery import advance_recovery_plans
         advance_recovery_plans(staged)
         events.extend(retry_radio_opportunities(staged))
         for event in events:
-            self._record_event(staged.events, event)
+            if not any(event is prior for prior in staged.events.recent):
+                self._record_event(staged.events, event)
         self._update_alert_timers(staged.events, dt)
         if not _staged:
             self._commit_physical_state(target, staged)

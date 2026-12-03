@@ -14,7 +14,6 @@ from retorno.core.nav_boundaries import TemporalLimit
 from retorno.core.nav_physics import LIGHT_SPEED_M_S, brake_to_stop, light_years_to_metres
 from retorno.core.nav_state import InertialContinuation
 from retorno.model.events import EventType
-from retorno.model.jobs import Job, JobStatus, JobType
 from retorno.model.systems import SystemState
 from retorno.model.world import distance_between_nodes_ly
 from retorno.runtime.loop import GameLoop
@@ -194,15 +193,11 @@ def test_inertial_wear_electricity_and_biological_time_continue():
     assert game.ship.physical_transit.motion.beta > 0
 
 
-@pytest.mark.parametrize("obstacle", ["battery", "radiation", "jobs", "health"])
+@pytest.mark.parametrize("obstacle", ["battery", "radiation", "health"])
 def test_inertial_activation_rejects_unresolved_cut_atomically(obstacle):
     game = safety_cut()
     if obstacle == "battery":
         game.ship.power.e_batt_kwh = game.ship.power.e_batt_max_kwh - .000001
-    elif obstacle == "jobs":
-        game.jobs.jobs["UNRESOLVED"] = Job("UNRESOLVED", JobType.REPAIR_SYSTEM,
-                                           JobStatus.RUNNING, 10)
-        game.jobs.active_job_ids.append("UNRESOLVED")
     elif obstacle == "health":
         system = game.ship.systems["life_support"]
         system.health = Balance.SYSTEM_HEALTH_DAMAGED + .000001

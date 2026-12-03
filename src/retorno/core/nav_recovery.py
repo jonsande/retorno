@@ -64,7 +64,7 @@ def _source_signature(state: GameState, acceleration: float) -> tuple[object, ..
 
 @dataclass(frozen=True, slots=True)
 class RecoveryPlan:
-    """Kinematic proposal; any powered leg still needs a new fuel receipt."""
+    """Kinematic proposal for the original, already paid journey."""
 
     decision: RecoveryDecision
     reason: str
@@ -228,7 +228,7 @@ def plan_inertial_recovery(
                   "insufficient_distance_to_stop_at_destination")
         return RecoveryPlan(decision, reason, start, destination_id, destination_m,
                             braking_m, last, last, (immediate,), physical_capacity,
-                            operational, True, deceleration_source=deceleration_source,
+                            operational, False, deceleration_source=deceleration_source,
                             _signature=signature)
     coast_m = remaining - braking_m
     coast_s = coast_m / (LIGHT_SPEED_M_S * start.beta)
@@ -247,5 +247,5 @@ def plan_inertial_recovery(
     return RecoveryPlan("coast_then_brake", "coast_to_last_braking_point",
                         start, destination_id, destination_m, braking_m, last,
                         last, (coast, brake), physical_capacity, operational,
-                        True, deceleration_source=deceleration_source,
+                        False, deceleration_source=deceleration_source,
                         _signature=signature)

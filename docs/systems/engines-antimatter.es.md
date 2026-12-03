@@ -176,11 +176,13 @@ bahía y restricciones ordinarias de instalación de módulos.
 El balance es provisional hasta evaluar economía de cápsulas y mantenimiento
 en juego procedural; no se ajustan coeficientes ajenos para mejorar resultados.
 
-## Cobro de recuperación D2B2 aprobado; implementación pendiente
+## Cobro de recuperación D2B2-B
 
-Recuperar el frenado de un viaje interrumpido forma parte de ese viaje:
-no exige otra autorización manual ni otro cobro por viaje. Un viaje nuevo tras
-una detención real tiene su tarifa ordinaria. Las API actuales de recuperación
-manual y sus recibos adicionales todavía aplican el contrato anterior.
-Véase [física de navegación](nav-physics.es.md) para la política de detención
-aprobada y el límite D2B2-B; D2B2-A no cambia el combustible.
+Recuperar el frenado de un viaje interrumpido utiliza la autoridad del viaje
+original ya pagado. La recuperación automática y las interrupciones y
+reanudaciones posteriores del mismo viaje no cobran ni devuelven antimateria.
+`RecoveryExecution` vincula cada frenado activo a un recibo derivado del pago
+original; `capsules_paid` registra ese importe histórico, sin nuevo débito.
+Un viaje nuevo tras una detención real paga su tarifa ordinaria. Las API
+manuales y las pruebas de cobros sucesivos descritas arriba son históricas.
+Véase [física de navegación](nav-physics.es.md) para la política vigente.

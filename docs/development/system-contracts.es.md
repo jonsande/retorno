@@ -21,12 +21,11 @@ Véase la formulación completa del principio de suficiencia numérica en [worki
 
 ## Contratos e invariantes
 
-- **Diseño D2B2 aprobado; trabajos interiores D2B2-A implementados:** las
+- **D2B2-A/B implementados:** las
   operaciones interiores ordinarias durante la inercia siguen el estado
-  operativo y las condiciones locales, no la velocidad galáctica. El frenado
-  recuperado será automático dentro del viaje pagado, sin nueva autorización
-  ni cobro por viaje; D2B2-B todavía no lo ha implementado. La recuperación
-  manual pagada actual conserva el contrato anterior. Propietarios:
+  operativo y las condiciones locales, no la velocidad galáctica. Al recuperar
+  capacidad efectiva de frenado se replantea automáticamente el viaje original
+  ya pagado, sin nueva autorización ni cobro. El antiguo contrato manual es histórico. Propietarios:
   [física de navegación](../systems/nav-physics.es.md),
   [motores y antimateria](../systems/engines-antimatter.es.md),
   [riesgo de trabajos de emergencia](../systems/emergency-job-risk.es.md) y
@@ -71,9 +70,9 @@ Véase la formulación completa del principio de suficiencia numérica en [worki
   dominios temporales](../systems/temporal-domain-policy.es.md), el [diseño
   causal ordinario](../systems/ordinary-causal-advance.es.md) y
   [estado actual](current-status.es.md).
-- **Implementado/exigido:** la propulsión gasta combustible autorizado;
-  interrupción y recuperación no obtienen combustible gratis ni gastan
-  cápsulas inexistentes. Llegar requiere detención física real en destino.
+- **Implementado/exigido:** cada viaje nuevo paga su tarifa ordinaria una vez;
+  interrupción y recuperación conservan ese pago sin nuevo cargo ni devolución.
+  Llegar requiere detención física real en destino.
   Propietarios: [motores y antimateria](../systems/engines-antimatter.es.md) y
   [física de navegación](../systems/nav-physics.es.md).
 - **Implementado/exigido:** operaciones sobre navegación, trabajos y mundo

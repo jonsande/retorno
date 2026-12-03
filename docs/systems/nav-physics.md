@@ -1089,7 +1089,7 @@ Public recovery after electrical restoration, later terminal physical
 boundaries, and broader navigation recovery remain separate work. An
 unsupported causal cut can still pause time defensively.
 
-## Approved D2B2 navigation model and D2B2-A interior work
+## Approved D2B2 navigation model and D2B2-A/B implementation
 
 The player has approved immediate inertial continuation after effective loss
 of propulsion during a maneuver, emergency wake when a journey is compromised,
@@ -1109,10 +1109,9 @@ conditions, not speed relative to the galactic frame. Navigation-specific
 restrictions need a diegetic and playable reason. External operations requiring
 rest, docking, or proximity remain subject to those requirements. The approved model supersedes incompatible
 manual-recovery and repeated-braking-charge contracts for future productive
-navigation. Existing `RecoveryIntent`, `RecoveryExecution`, fuel receipts,
-and manual recovery APIs still implement the earlier contract; D2B2-A does not
-change them. Automatic replanning, braking resumption, and revised charging
-belong to D2B2-B.
+navigation. `RecoveryExecution` now carries a segment-bound reference to the
+original payment. The former manual recovery intents and repeated debits are
+historical; they do not participate in productive navigation.
 
 **Implemented in D2B2-A.** The inertial path prepares, advances and resolves
 ordinary interior jobs through the existing productive causal phases, including
@@ -1129,4 +1128,30 @@ rules apply without balance changes. A public order can still fail or wait for
 ordinary reasons such as insufficient power, scrap, integrity or battery,
 missing permission, a busy owner, location mismatch, or an unsupported exterior
 target. Unsupported physical cuts can still stop time defensively. Restored
-braking capability alone does not resume propulsion in D2B2-A.
+braking capability alone did not resume propulsion in D2B2-A; D2B2-B adds it.
+
+**Implemented in D2B2-B.** After productive jobs and zero-time power
+regulation settle, effective braking capability installs the existing
+`plan_inertial_recovery()` trajectory from current position, beta and G/P
+clocks. The interrupted brake bounds deceleration. A reachable destination
+uses coast then brake (or immediate brake at its boundary); insufficient
+distance or an already passed destination uses immediate braking without
+reversing direction. Recovery requires no engine-specific repair, idle job
+queue, docked drone, manual authorization or new antimatter debit. Interior
+jobs continue on the same physical scheduler during recovered coast and brake.
+Loss of effective capability in either phase returns to inertia and another
+restoration may replan without an attempt limit. At beta zero the ordinary
+physical stop selects arrival within the metre-scale tolerance or a real
+waypoint outside it. The original nominal ETA stays hidden; the recovery
+notice gives a conditional arrival diagnosis, not a nominal ETA. Electrical,
+job, drone and wear cuts, clocks and rollback remain active.
+Save/load preserves recovered motion and active work across renewed inertia;
+technical failures after work resolution roll back the whole physical step.
+Crossing the destination at positive speed during recovered braking emits
+`DESTINATION_OVERSHOT` once, while stopping beyond it still creates a waypoint.
+A zero-duration
+replan at an immediately wearing 15% engine threshold is suppressed until
+capacity can sustain positive motion. Historical C2 recovery authorization,
+repair-evidence and lineage descriptions above document superseded behavior.
+Navigation from the resulting waypoint belongs to D2B2-C; broader route
+changes and PT001-06B remain separate.

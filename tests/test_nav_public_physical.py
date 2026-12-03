@@ -1,5 +1,6 @@
 """Public interstellar navigation through the real action and time paths."""
 from pathlib import Path
+import math
 import pickle
 
 import pytest
@@ -203,6 +204,8 @@ def test_inertial_status_omits_arrival_eta_and_marks_overshoot():
     assert not any("ETA" in line for line in lines)
     assert repl._remaining_arrival_s(game) is None
     game.ship.systems["engines"].base_decay_per_s = 0.0
+    game.ship.systems["engines"].health = math.nextafter(
+        Balance.ENGINE_EMERGENCY_BRAKE_MIN_HEALTH, 0.0)
     Engine().tick(game, 1.0)
     motion = game.ship.physical_transit.motion
     route_m = Engine()._distance_between_nodes(game, game.ship.transit_from,

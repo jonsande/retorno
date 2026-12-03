@@ -451,3 +451,22 @@ reserva del dron. Estos cortes permiten trabajo interior ordinario durante la
 inercia sin cambiar sus dominios temporales ni añadir otro scheduler. Los
 demás cortes físicos no soportados aún se rechazan atómicamente; véase
 [física de navegación](nav-physics.es.md).
+
+## D2B2-B: frontera de recuperación automática del frenado
+
+El selector físico predice la trayectoria activa tras resolver trabajos
+productivos de tiempo cero y regulación eléctrica. Cuando vuelve la
+capacidad de frenado durante la inercia, predice la espera o el frenado
+recuperado en lugar del extremo nominal invalidado. La finalización de un
+trabajo puede iniciar la recuperación en su corte resuelto. Una pérdida
+durante la espera o el frenado recuperado pasa a inercia en su corte efectivo;
+el intervalo positivo siguiente usa el selector inercial. Ante una pérdida
+inmediata durante la recuperación, el pronóstico inercial se limita a un
+segundo para comunicar la emergencia durante la hibernación. La regulación
+eléctrica efectiva, y no un veto separado por `brownout` almacenado, determina
+la disponibilidad propulsiva junto con los requisitos de motores y sistemas
+eléctricos. El frenado pagado
+interrumpido conserva el techo de desaceleración. Un motor exactamente al
+15 % con desgaste positivo inmediato no inicia un ciclo de recuperación y
+pérdida sin tiempo. Se conservan las reglas de detención física y rollback;
+véase [física de navegación](nav-physics.es.md).

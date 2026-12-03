@@ -1159,7 +1159,7 @@ tras restaurar la electricidad, los límites físicos terminales posteriores y
 la navegación de recuperación más amplia siguen siendo tareas separadas. Un
 corte causal no soportado todavía puede pausar el tiempo defensivamente.
 
-## Modelo de navegación D2B2 aprobado y trabajos interiores D2B2-A
+## Modelo de navegación D2B2 aprobado e implementación D2B2-A/B
 
 El usuario ha aprobado la continuación inercial inmediata tras una pérdida
 efectiva de propulsión durante una maniobra, el despertar de emergencia cuando
@@ -1182,10 +1182,9 @@ necesitan una razón diegética y jugable. Las operaciones exteriores
 que requieren reposo, acoplamiento o proximidad siguen sujetas a esos
 requisitos. El modelo aprobado sustituye para la futura navegación productiva
 los contratos incompatibles de recuperación manual y cobros sucesivos por
-frenado. `RecoveryIntent`, `RecoveryExecution`, los recibos de combustible y
-las API de recuperación manual actuales siguen aplicando el contrato anterior;
-D2B2-A no los modifica. El replanteamiento automático, la reanudación del
-frenado y la revisión de los cobros pertenecen a D2B2-B.
+frenado. `RecoveryExecution` vincula ahora cada segmento al pago original.
+Los intentos manuales y cargos sucesivos son históricos y no intervienen en
+la navegación productiva.
 
 **Implementado en D2B2-A.** La vía inercial prepara, avanza y resuelve los
 trabajos interiores ordinarios mediante las fases causales productivas
@@ -1204,4 +1203,33 @@ pública todavía puede fallar o esperar por causas ordinarias como energía,
 chatarra, integridad o batería insuficientes, falta de permiso, operador
 ocupado, localización incorrecta u objetivo exterior incompatible. Los cortes
 físicos no soportados aún pueden detener defensivamente el tiempo. Recuperar
-la capacidad de frenado no reanuda por sí solo la propulsión en D2B2-A.
+la capacidad de frenado no reanudaba por sí sola la propulsión en D2B2-A;
+D2B2-B añade esa transición.
+
+**Implementado en D2B2-B.** Tras resolver trabajos productivos y regulación
+eléctrica de tiempo cero, la capacidad efectiva de frenado instala la
+trayectoria existente de `plan_inertial_recovery()` desde posición, beta y
+relojes G/P actuales. El frenado interrumpido limita la desaceleración. Un
+destino alcanzable usa espera seguida de frenado (o frenado inmediato en su
+límite); con distancia insuficiente o destino ya sobrepasado se frena de
+inmediato sin invertir el rumbo. La recuperación no exige reparar motores,
+vaciar la cola de trabajos, guardar drones, autorización manual ni otro cargo
+de antimateria. Los trabajos interiores continúan en el mismo scheduler físico
+durante la espera y el frenado recuperados. Una nueva pérdida de capacidad en
+cualquiera de las fases devuelve la nave a inercia; otra restauración puede
+replanificar sin límite de intentos. Con beta cero, la detención física
+ordinaria declara llegada solo dentro de la tolerancia métrica, o crea un
+waypoint real fuera de ella. La ETA nominal invalidada sigue oculta; el aviso
+de recuperación da un diagnóstico condicional de llegada, no una ETA nominal.
+Siguen activos los cortes eléctricos, de trabajos, drones y desgaste, los
+relojes y el rollback. Guardar y cargar conserva el movimiento recuperado y
+los trabajos activos tras una nueva interrupción; un fallo técnico posterior
+a resolver trabajos revierte todo el paso físico. Cruzar el destino con
+velocidad positiva durante el frenado recuperado emite una sola vez
+`DESTINATION_OVERSHOT`; la detención más allá crea un waypoint. Si el motor
+está exactamente al 15 % y su desgaste
+inmediato impide movimiento positivo, se pospone la replanificación hasta
+recuperar capacidad sostenible. Los apartados C2 anteriores de autorización,
+evidencia de reparación y linaje documentan un contrato histórico sustituido.
+La navegación desde el waypoint resultante pertenece a D2B2-C; los cambios
+de rutas más amplios y PT001-06B siguen separados.

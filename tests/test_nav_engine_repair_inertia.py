@@ -79,9 +79,9 @@ def test_productive_repair_completes_at_causal_time_while_ship_moves():
     assert game.ship.systems["engines"].health > before_finish
     assert game.ship.systems["engines"].health > Balance.ENGINE_EMERGENCY_BRAKE_MIN_HEALTH
     assert game.ship.physical_transit.motion.beta == start.beta
-    assert game.ship.physical_transit.replan_required
+    assert game.ship.physical_transit.recovery_execution is not None
     assert game.ship.antimatter_capsules == fuel
-    with pytest.raises(RuntimeError, match="inertial motion cannot prepare"):
+    with pytest.raises(RuntimeError, match="recovery cannot prepare"):
         Engine().prepare_physical_segment(
             game, brake_to_stop(game.ship.physical_transit.motion, 1e7),
             "NOMINAL_B", "brake", pricing_speed=.5)
@@ -90,7 +90,7 @@ def test_productive_repair_completes_at_causal_time_while_ship_moves():
     assert len([event for event in game.events.recent
                 if event.type == EventType.JOB_COMPLETED]) == 1
     saved = pickle.loads(pickle.dumps(game))
-    assert saved.ship.physical_transit.inertial_continuation == game.ship.physical_transit.inertial_continuation
+    assert saved.ship.physical_transit.recovery_execution == game.ship.physical_transit.recovery_execution
     assert saved.jobs.jobs[job.internal_id].status == JobStatus.COMPLETED
 
 
@@ -284,7 +284,7 @@ def test_save_load_before_during_and_after_real_repair():
     Engine().tick(almost, almost.jobs.jobs[job.internal_id].eta_s)
     completed = save_and_load(almost)
     assert completed.jobs.jobs[job.internal_id].status == JobStatus.COMPLETED
-    assert completed.ship.physical_transit.inertial_continuation is not None
+    assert completed.ship.physical_transit.recovery_execution is not None
     assert len([event for event in completed.events.recent
                 if event.type == EventType.JOB_COMPLETED]) == 1
 

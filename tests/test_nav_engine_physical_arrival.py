@@ -9,7 +9,6 @@ from retorno.core.engine import Engine
 from retorno.cli.repl import render_events
 from retorno.config.balance import Balance
 from retorno.core.nav_physics import light_years_to_metres, metres_to_light_years, sample_segment
-from retorno.core.nav_recovery import plan_inertial_recovery
 from retorno.core.nav_radiation import integrate_segment_radiation
 from retorno.model.events import EventType
 from retorno.model.os import Locale
@@ -17,7 +16,7 @@ from retorno.model.systems import SystemState
 from retorno.model.world import NodePoolState, distance_between_nodes_ly, is_hop_within_cap
 from retorno.runtime.loop import GameLoop
 from tests.test_nav_engine_nominal import nominal_game, prepare, durations
-from tests.test_nav_engine_recovery_execution import repaired_ship
+from tests.test_nav_engine_repair_inertia import enqueue_repair, repairable_inertia
 from tests.test_nav_engine_safety_brake import (pending_acceleration, pending_coast,
                                                 profile, save_and_load, wear_cut)
 
@@ -118,10 +117,10 @@ def test_horizon_past_nominal_stop_rejects_without_partial_time():
 
 
 def test_horizon_past_recovery_stop_rejects_without_partial_time():
-    game = repaired_ship()
-    plan = plan_inertial_recovery(game)
-    Engine().prepare_inertial_recovery(game, plan)
-    last = plan.segments[-1]
+    game = repairable_inertia()
+    job = enqueue_repair(game)
+    GameLoop(Engine(), game).advance_interval(job.eta_s)
+    last = game.ship.physical_transit.recovery_execution.segments[-1]
     before = pickle.dumps(game)
     with pytest.raises(RuntimeError, match="physical horizon"):
         Engine().tick(game, last.start.galactic_s + last.duration_galactic_s - game.clock.t + 1)

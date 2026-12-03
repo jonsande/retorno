@@ -106,6 +106,8 @@ def test_zero_time_power_shed_enters_inertia_and_retains_paid_history(tmp_path, 
 def test_inertial_destination_crossing_warns_once_without_arrival():
     state = safety_cut()
     state.ship.systems["engines"].base_decay_per_s = 0
+    state.ship.systems["engines"].health = math.nextafter(
+        Balance.ENGINE_EMERGENCY_BRAKE_MIN_HEALTH, 0.0)
     loop = GameLoop(Engine(), state)
     loop.step(1)
     physical = state.ship.physical_transit

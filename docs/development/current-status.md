@@ -58,8 +58,26 @@ returned to the bay. Public `power on` commands restored `power_core` and
 continued inertially at the same beta and fuel balance; no braking recovery
 was claimed. Four new tests and 127 directly related regressions passed in
 focused runs; the general suite was not run. See
-[navigation physics](../systems/nav-physics.md). D2B2-B automatic braking
-recovery remains separate and unimplemented.
+[navigation physics](../systems/nav-physics.md). That was the D2B2-A baseline.
+
+**D2B2-B implemented locally, pending review:** effective braking restoration
+now replans and resumes the same paid journey automatically through CLI and
+Textual's shared GameLoop. The old manual recovery preparation, repair
+evidence and repeated-charge pipeline has been removed from the productive
+engine; historical state fields remain for the current-save layout. A private
+PT002-03 copy used public deploy, move, repair, recall and power commands:
+braking resumed while recall was still running, without engine repair or fuel
+debit. Recall completed during the brake. The vessel then stopped beyond
+ECHO_7 at physical waypoint `NAV_PT_0001`, with no fictitious arrival and
+unchanged antimatter. Focused tests cover restoration, successive losses,
+trajectory selection, persistence, interior work, physical stops, drone cuts
+and rollback. B1 corrected causal and electrical coordination, the 15%
+threshold and local horizon resolution; B2 verified persistence and rollback
+and corrected the overshoot notice during recovered braking. Each increment
+passed its focused tests; combined validation of the final tree remains
+pending. The general suite was not run. Waypoint departure remains D2B2-C;
+propulsion losses during acceleration, cruise and phase transitions remain
+D2B2-D.
 
 PT002-03: a private copy of the real post-wake save reproduced a zero-time
 `power_core` load shed at 10% SoC while nominal braking was active. The old
@@ -178,8 +196,8 @@ transactional and knowledge contracts remain in force.
   the order specified by the [temporal audit](../systems/temporal-bases-audit.md).
 - **PT001-06B:** causal survival transition for the affected physical-transit
   save; only 06A safeguards are implemented.
-- **NAV-BRAKE-01B3H-D2B2:** pending; retain the full identifier for the
-  previously recorded D2B2 milestone.
+- **NAV-BRAKE-01B3H-D2B2:** A/B implemented locally; C/D remain pending.
+  Retain the full identifier for the previously recorded D2B2 milestone.
 - **NAV-BRAKE-01C:** pending engine operational-state work associated with
   PT001-11.
 - **NAV-BRAKE-02:** new navigation sounds, events and alerts remain pending.
