@@ -1522,6 +1522,24 @@ def render_events(state, events, origin_override: str | None = None) -> None:
             }
             locale = state.os.locale.value
             data = dict(e.data)
+            if (e.type == EventType.PROPULSION_LOST
+                    and e.data.get("phase") == "accelerate"):
+                messages[EventType.PROPULSION_LOST] = {
+                    "en": "Propulsion lost during acceleration. Continuing by inertia; the arrival plan is invalid.",
+                    "es": "Propulsión perdida durante la aceleración. Continuación por inercia; el plan de llegada ya no es válido.",
+                }
+            if (e.type == EventType.BRAKING_RECOVERED
+                    and e.data.get("phase") == "accelerate"):
+                messages[EventType.BRAKING_RECOVERED] = {
+                    "en": "Automatic braking engaged. {diagnosis} Arrival remains conditional on propulsion.",
+                    "es": "Frenado automático iniciado. {diagnosis} La llegada depende de mantener la propulsión.",
+                }
+            if (e.type == EventType.BRAKING_DISTANCE_INSUFFICIENT
+                    and e.data.get("phase") == "accelerate"):
+                messages[EventType.BRAKING_DISTANCE_INSUFFICIENT] = {
+                    "en": "Remaining distance is insufficient to stop at the destination, even if braking becomes available immediately.",
+                    "es": "La distancia restante no permite detenerse en el destino, aunque el frenado esté disponible de inmediato.",
+                }
             if (e.type == EventType.DESTINATION_OVERSHOT
                     and e.data.get("phase") == "recovered_brake"):
                 messages[EventType.DESTINATION_OVERSHOT] = {

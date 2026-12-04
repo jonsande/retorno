@@ -75,9 +75,16 @@ and rollback. B1 corrected causal and electrical coordination, the 15%
 threshold and local horizon resolution; B2 verified persistence and rollback
 and corrected the overshoot notice during recovered braking. Each increment
 passed its focused tests; combined validation of the final tree remains
-pending. The general suite was not run. Waypoint departure remains D2B2-C;
-propulsion losses during acceleration, cruise and phase transitions remain
-D2B2-D.
+pending. The general suite was not run. Waypoint departure was handled in
+D2B2-C; the remaining propulsion losses belong to D2B2-D.
+
+**D2B2-D1 implemented locally:** effective electrical or operational loss
+during positive-beta nominal acceleration now enters inertia from the real
+acceleration segment, wakes hibernation, and can resume the same paid journey
+through D2B2-B automatic braking. The 35% preventive brake remains available
+when only acceleration capability is lost. A stationary beta-zero loss needs
+a separate policy; nominal cruise-to-brake transition and the other preventive
+brake emergencies remain open. See [navigation physics](../systems/nav-physics.md).
 
 PT002-03: a private copy of the real post-wake save reproduced a zero-time
 `power_core` load shed at 10% SoC while nominal braking was active. The old

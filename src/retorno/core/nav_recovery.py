@@ -1,4 +1,4 @@
-"""Pure, conditional recovery planning after interrupted physical braking.
+"""Pure, conditional recovery planning after an interrupted paid maneuver.
 
 The planner reads a real inertial PhysicalTransitState. It neither authorizes
 fuel nor installs a new segment in the engine.
@@ -137,7 +137,7 @@ def plan_inertial_recovery(
 ) -> RecoveryPlan:
     """Plan a forward stop from current inertia, without mutating ``state``.
 
-    The interrupted brake supplies the default nominal deceleration. A caller
+    The interrupted maneuver supplies the paid nominal deceleration magnitude. A caller
     may provide its current available deceleration and must provide it again
     when checking plan freshness. Omission of an external value never confirms
     freshness.
@@ -160,7 +160,9 @@ def plan_inertial_recovery(
     except ValueError:
         return invalid("invalid_physical_transit")
     history = physical.inertial_continuation
-    if (physical.intent != "coast" or not physical.braking_started
+    if (physical.intent != "coast"
+            or (not physical.braking_started
+                and history.interrupted_segment.proper_acceleration_m_s2 <= 0)
             or not physical.replan_required or start is None or start.beta <= 0
             or ship.in_transit or ship.docked_node_id is not None
             or state.clock.t != start.galactic_s

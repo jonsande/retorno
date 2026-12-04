@@ -1240,3 +1240,26 @@ viaje; la llegada efectiva elimina el waypoint anterior y sus enlaces activos
 sin borrar otras rutas adquiridas. Guardar y cargar conserva el waypoint de
 detención y permite partir después. Los cambios de rutas más amplios y
 PT001-06B siguen separados.
+
+**Implementado en D2B2-D1.** Una pérdida propulsiva efectiva, eléctrica u
+operativa, durante la aceleración nominal con beta positiva invalida el plan
+pagado y continúa por inercia desde el corte real de aceleración. El segmento
+interrumpido y su tiempo transcurrido siguen siendo historial de aceleración;
+`braking_started` permanece falso hasta que comience un frenado real. Posición,
+beta y relojes G/P/B mantienen su continuidad. El aviso de emergencia
+despierta de la hibernación y el tiempo automático puede continuar. Sigue
+activo el scheduler interior D2B2-A. Cuando vuelve la capacidad efectiva de
+frenado, D2B2-B planifica el viaje originalmente pagado desde el estado
+inercial actual sin otro cobro. El límite de desaceleración usa la magnitud de
+la aceleración nominal pagada, cuyo frenado nominal tiene la misma magnitud;
+no se registra un frenado anterior ficticio. Si solo se pierde la capacidad
+de acelerar y todavía se puede frenar, se mantiene la transición preventiva
+vigente del 35 %. Guardar y cargar en la versión actual conserva el historial
+de aceleración y la recuperación.
+
+**Límite pendiente en D2B2-D1.** Si se pierde la propulsión con beta cero,
+antes de cualquier movimiento positivo, no existe deriva inercial que
+continuar. Se conserva la detención técnica existente hasta definir por
+separado la política de salida o detención; esta fase no asigna velocidad
+positiva. La transición nominal de crucero a frenado y las demás emergencias
+del frenado preventivo permanecen fuera de esta intervención.

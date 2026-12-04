@@ -1161,3 +1161,23 @@ new fare once; effective arrival removes the old waypoint and its live links
 without deleting other acquired routes. Save/load preserves the stopped
 waypoint and permits the same departure afterward. Broader route changes and
 PT001-06B remain separate.
+
+**Implemented in D2B2-D1.** Effective electrical or operational propulsion
+loss during nominal acceleration at positive beta invalidates the paid plan and
+continues from the actual acceleration cut by inertia. The interrupted segment
+and elapsed time remain acceleration history; `braking_started` stays false
+until a real brake begins. Position, beta and G/P/B clocks remain continuous.
+The emergency notice wakes hibernation, and automatic time can continue. The
+D2B2-A interior scheduler remains active. Once effective braking returns,
+D2B2-B plans the original paid journey from the current inertial state without
+another charge. Its deceleration ceiling uses the magnitude of the paid
+nominal acceleration, whose nominal brake has the same magnitude; no brake is
+recorded as previously executed. A loss of acceleration alone while braking
+remains available follows the existing 35% preventive brake transition.
+Current-version save/load retains the acceleration history and recovery.
+
+**Boundary left open in D2B2-D1.** If propulsion is lost at beta zero before
+any positive movement, there is no inertial drift to continue. The existing
+technical stop is retained pending a separate departure/stationary policy;
+this phase does not assign a positive speed. Nominal cruise-to-brake transition
+and other preventive-brake emergencies remain separate work.

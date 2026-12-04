@@ -81,8 +81,17 @@ causal y eléctrica, el umbral del 15 % y la resolución del horizonte local; B2
 verificó persistencia y rollback y corrigió el aviso de sobrepaso durante el
 frenado recuperado. Las pruebas dirigidas de cada incremento pasaron; queda
 la validación conjunta sobre el árbol final. No se ejecutó la suite general.
-La salida desde el waypoint corresponde a D2B2-C; las pérdidas propulsivas
-durante aceleración, crucero y transiciones, a D2B2-D.
+La salida desde el waypoint se resolvió en D2B2-C; las pérdidas propulsivas
+restantes corresponden a D2B2-D.
+
+**D2B2-D1 implementado localmente:** una pérdida efectiva eléctrica u
+operativa durante la aceleración nominal con beta positiva entra en inercia
+desde el segmento real de aceleración, despierta de la hibernación y puede
+reanudar el mismo viaje pagado mediante el frenado automático D2B2-B. El
+frenado preventivo del 35 % sigue disponible si solo se pierde la capacidad
+de acelerar. Una pérdida en reposo con beta cero requiere otra política; la
+transición nominal de crucero a frenado y las demás emergencias del frenado
+preventivo quedan pendientes. Véase [física de navegación](../systems/nav-physics.es.md).
 
 PT002-03: una copia privada de la partida real posterior al despertar reprodujo
 un deslastre de `power_core` en tiempo cero con SoC del 10 % durante el frenado
