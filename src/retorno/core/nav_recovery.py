@@ -126,7 +126,7 @@ class RecoveryPlan:
             physical = state.ship.physical_transit
             if physical is None or physical.inertial_continuation is None:
                 return False
-            acceleration = abs(physical.inertial_continuation.interrupted_segment.proper_acceleration_m_s2)
+            acceleration = physical.inertial_continuation.braking_ceiling_m_s2
         else:
             acceleration = proper_deceleration_m_s2
         return self._signature == _source_signature(state, acceleration)
@@ -162,7 +162,8 @@ def plan_inertial_recovery(
     history = physical.inertial_continuation
     if (physical.intent != "coast"
             or (not physical.braking_started
-                and history.interrupted_segment.proper_acceleration_m_s2 <= 0)
+                and not (history.nominal_plan is not None
+                         and history.nominal_plan.phase_index < len(history.nominal_plan.segments) - 1))
             or not physical.replan_required or start is None or start.beta <= 0
             or ship.in_transit or ship.docked_node_id is not None
             or state.clock.t != start.galactic_s
@@ -189,7 +190,7 @@ def plan_inertial_recovery(
                 1e-12, 64 * math.ulp(max(1.0, abs(actual), abs(expected))))
             for actual, expected in zip(state.world.current_pos_ly, expected_pos))):
         return invalid("world_and_physical_position_disagree")
-    acceleration = (abs(history.interrupted_segment.proper_acceleration_m_s2)
+    acceleration = (history.braking_ceiling_m_s2
                     if proper_deceleration_m_s2 is None else proper_deceleration_m_s2)
     if (not isinstance(acceleration, (int, float)) or not math.isfinite(acceleration)
             or acceleration <= 0):

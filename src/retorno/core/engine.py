@@ -355,7 +355,7 @@ class Engine:
         physical = probe.ship.physical_transit
         assert physical is not None
         if physical.motion.beta <= 0:
-            raise RuntimeError("maneuver power loss has no residual physical motion")
+            raise RuntimeError("maneuver propulsion unavailable with no residual physical motion")
         if physical.recovery_execution is not None:
             for item in electrical:
                 self._record_event(probe.events, item)
@@ -368,6 +368,7 @@ class Engine:
             physical, pending_transition="inertia", replan_required=True,
             nominal_plan=replace(nominal, invalidated=True) if nominal is not None else None,
         )
+        phase = "safety_brake" if physical.safety_braking else intent
         event = self._make_event(
             probe, EventType.PROPULSION_LOST, Severity.CRITICAL,
             SourceRef(kind="ship", id=probe.ship.ship_id),
@@ -376,17 +377,43 @@ class Engine:
              "Braking propulsion lost; continuing by inertia; arrival plan invalidated"),
             data={"cause": "electrical" if available else "operational",
                   "destination_id": physical.original_destination_id,
-                  "phase": intent},
+                  "phase": phase},
         )
         for item in (*electrical, event):
             self._record_event(probe.events, item)
         self._commit_physical_state(state, probe)
         return [*electrical, event]
 
+    def _paid_brake_unavailable(self, state: GameState, *, phase: str,
+                                electrical: list[Event]) -> Event:
+        """Invalidate a nominal journey at a real coast or safety-brake cut."""
+        physical = state.ship.physical_transit
+        assert physical is not None and physical.nominal_plan is not None
+        state.ship.physical_transit = replace(
+            physical, pending_transition="inertia", replan_required=True,
+            nominal_plan=replace(physical.nominal_plan, invalidated=True))
+        electrical_loss = any(
+            item.data.get("cause") == "load_shed"
+            and item.source.id in {"engines", "power_core", "energy_distribution"}
+            for item in electrical)
+        electrical_loss = electrical_loss or any(
+            state.ship.systems[key].auto_offline_reason == "load_shed"
+            for key in ("engines", "power_core", "energy_distribution")
+            if key in state.ship.systems)
+        event = self._make_event(
+            state, EventType.PROPULSION_LOST, Severity.CRITICAL,
+            SourceRef(kind="ship", id=state.ship.ship_id),
+            "Required braking unavailable; continuing by inertia; arrival plan invalidated",
+            data={"cause": "electrical" if electrical_loss else "operational",
+                  "destination_id": physical.original_destination_id, "phase": phase},
+        )
+        self._record_event(state.events, event)
+        return event
+
     def _recovery_braking_capable(self, state: GameState,
                                  recovery: RecoveryExecution) -> bool:
         """Historical brake magnitude is the provisional verified thrust cap."""
-        maximum = abs(recovery.inertial_history.interrupted_segment.proper_acceleration_m_s2)
+        maximum = recovery.inertial_history.braking_ceiling_m_s2
         requested = abs(recovery.segments[-1].proper_acceleration_m_s2)
         return requested <= maximum and self._physical_propulsion_available(state, "brake")
 
@@ -514,7 +541,7 @@ class Engine:
             raise RuntimeError("recovery plan does not authorize propulsion")
         braking = plan.braking_segment
         assert braking is not None
-        maximum = abs(physical.inertial_continuation.interrupted_segment.proper_acceleration_m_s2)
+        maximum = physical.inertial_continuation.braking_ceiling_m_s2
         if abs(braking.proper_acceleration_m_s2) > maximum:
             raise RuntimeError("recovery deceleration exceeds verified physical capacity")
         history = physical.inertial_continuation
@@ -562,7 +589,8 @@ class Engine:
             data={"decision": plan.decision, "destination_id": plan.destination_id,
                   "predicted_stop_m": plan.predicted_stop.distance_m,
                   "conditional": True,
-                  "phase": ("accelerate" if physical.inertial_continuation.interrupted_segment.proper_acceleration_m_s2 > 0
+                  "phase": ("coast" if physical.inertial_continuation.interrupted_segment.proper_acceleration_m_s2 == 0
+                            else "accelerate" if physical.inertial_continuation.interrupted_segment.proper_acceleration_m_s2 > 0
                             else "brake")},
         )
         self._record_event(state.events, event)
@@ -916,8 +944,21 @@ class Engine:
                         raise RuntimeError("nominal physical phase has a discontinuous endpoint")
                     next_intent = ("brake" if next_index == len(nominal.segments) - 1
                                    else "coast")
+                    if next_intent == "brake":
+                        staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
+                        electrical = self._integrate_power_interval(staged, 0.0)
+                        for item in electrical:
+                            self._record_event(staged.events, item)
+                        events.extend(electrical)
                     if not self._physical_propulsion_available(staged, next_intent):
-                        raise RuntimeError("nominal physical next phase lacks propulsion capacity")
+                        if next_intent != "brake":
+                            raise RuntimeError("nominal physical next phase lacks propulsion capacity")
+                        events.append(self._paid_brake_unavailable(
+                            staged, phase="nominal_brake_start", electrical=electrical))
+                        if remaining > 0:
+                            events.extend(self._tick_inertial(staged, remaining))
+                            remaining = 0.0
+                        break
                     staged.ship.physical_transit = replace(
                         active, active_segment=next_segment, elapsed_galactic_s=0.0,
                         intent=next_intent, braking_started=next_intent == "brake",
@@ -943,10 +984,29 @@ class Engine:
         if dt == 0:
             return []
         staged = deepcopy(state)
-        self._activate_safety_braking(staged)
-        events = self._tick_physical_segment(staged, dt)
+        events = self._resolve_pending_safety_brake(staged)
+        if staged.ship.physical_transit.pending_transition == "inertia":
+            events.extend(self._tick_inertial(staged, dt))
+        else:
+            events.extend(self._tick_physical_segment(staged, dt))
         self._commit_physical_state(state, staged)
         return events
+
+    def _resolve_pending_safety_brake(self, state: GameState) -> list[Event]:
+        """Settle zero-time power before the preventive brake can start."""
+        physical = state.ship.physical_transit
+        assert physical is not None and physical.pending_transition == "safety_brake"
+        state.ship.power.p_gen_kw = self._compute_p_gen(state)
+        electrical = self._integrate_power_interval(state, 0.0)
+        for item in electrical:
+            self._record_event(state.events, item)
+        if not self._physical_propulsion_available(state, "brake"):
+            if physical.motion.beta <= 0:
+                raise RuntimeError("preventive braking loss has no residual physical motion")
+            return [*electrical, self._paid_brake_unavailable(
+                state, phase="safety_brake_start", electrical=electrical)]
+        self._activate_safety_braking(state)
+        return electrical
 
     def _activate_safety_braking(self, state: GameState) -> None:
         """Change only the internal navigation record at the existing instant."""
@@ -1176,7 +1236,9 @@ class Engine:
                 return min(horizon_s, selection.advance_galactic_s)
         if physical.pending_transition == "safety_brake":
             staged = deepcopy(state)
-            self._activate_safety_braking(staged)
+            self._resolve_pending_safety_brake(staged)
+            if staged.ship.physical_transit.pending_transition == "inertia":
+                return self.next_physical_step(staged, min(horizon_s, 1.0))
             state = staged
             physical = staged.ship.physical_transit
             assert physical is not None
@@ -1611,14 +1673,15 @@ class Engine:
             origin.z_ly + fraction * (destination.z_ly - origin.z_ly),
         )
         events: list[Event] = list(instant_events)
-        if (recovery is not None and pending_transition == "inertia"
-                and engine_boundary is not None):
+        if (pending_transition == "inertia" and engine_boundary is not None
+                and (recovery is not None or physical.intent == "brake")):
             events.append(self._make_event(
                 staged, EventType.PROPULSION_LOST, Severity.CRITICAL,
                 SourceRef(kind="ship", id=staged.ship.ship_id),
                 "Braking propulsion lost; continuing by inertia; arrival plan invalidated",
                 data={"cause": "engine_integrity_15",
-                      "destination_id": physical.original_destination_id}))
+                      "destination_id": physical.original_destination_id,
+                      "phase": "safety_brake" if substitution is not None else physical.intent}))
         run_lore_scheduler_tick(staged)
         staged.ship.power.p_gen_kw = generation
         power_events = self._integrate_power_interval(staged, proper_dt)
@@ -1717,9 +1780,11 @@ class Engine:
         active_after = staged.ship.physical_transit
         assert active_after is not None
         electrical_propulsion_loss = any(
-            event.data.get("cause") == "load_shed"
-            and event.source.id in {"engines", "power_core", "energy_distribution"}
-            for event in power_events)
+            (event.data.get("cause") == "load_shed"
+             and event.source.id in {"engines", "power_core", "energy_distribution"})
+            or (event.source.id in {"power_core", "energy_distribution"}
+                and event.data.get("to") == "offline")
+            for event in events)
         if ((physical.intent == "brake" or
              physical.intent == "accelerate" and nominal is not None)
                 and inertia is None
@@ -1749,7 +1814,7 @@ class Engine:
                      "Braking propulsion lost; continuing by inertia; arrival plan invalidated"),
                     data={"cause": "electrical" if electrical_propulsion_loss else "operational",
                           "destination_id": physical.original_destination_id,
-                          "phase": physical.intent},
+                          "phase": "safety_brake" if substitution is not None else physical.intent},
                 ))
         if (recovery is not None and physical.intent == "coast" and end.beta > 0
                 and active_after.pending_transition is None
@@ -1760,7 +1825,7 @@ class Engine:
             route_remaining_before = route_m - now.distance_m
             route_remaining_after = route_m - end.distance_m
             stopping_m = braking_profile(
-                end.beta, abs(inertia.interrupted_segment.proper_acceleration_m_s2)).distance_m
+                end.beta, inertia.braking_ceiling_m_s2).distance_m
             diagnostic_resolution_m = 4 * math.ulp(max(route_m, stopping_m))
             if (route_remaining_before + diagnostic_resolution_m >= stopping_m
                     and route_remaining_after < stopping_m - diagnostic_resolution_m):

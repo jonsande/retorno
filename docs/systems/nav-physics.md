@@ -1181,3 +1181,20 @@ any positive movement, there is no inertial drift to continue. The existing
 technical stop is retained pending a separate departure/stationary policy;
 this phase does not assign a positive speed. Nominal cruise-to-brake transition
 and other preventive-brake emergencies remain separate work.
+
+**Implemented in D2B2-D2.** A temporary propulsion outage during nominal
+cruise leaves the paid journey valid while braking can still begin at its
+scheduled boundary. If effective braking is unavailable at that boundary, the
+real cruise segment and its elapsed time become inertial history; no earlier
+brake is recorded. The plan is invalidated and the emergency notice wakes
+hibernation while automatic time remains enabled. The paid nominal profile
+supplies the deceleration ceiling for D2B2-B recovery. At the 35% preventive
+threshold, electrical regulation runs before the replacement brake starts. If
+braking is then unavailable, inertia retains the actual acceleration or cruise
+segment. Loss during an active preventive brake retains its actual replacement
+brake history. Electrical and operational cuts, including electrical loss
+after a positive acceleration interval, use the same emergency and automatic
+recovery path without another charge. Position, beta, G/P/B clocks, interior
+jobs and current-version save/load remain continuous. A loss at beta zero
+still requires the separate stationary policy; this increment does not change
+nominal brake timing or other navigation boundaries.

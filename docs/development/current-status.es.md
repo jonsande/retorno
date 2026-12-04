@@ -90,8 +90,19 @@ desde el segmento real de aceleración, despierta de la hibernación y puede
 reanudar el mismo viaje pagado mediante el frenado automático D2B2-B. El
 frenado preventivo del 35 % sigue disponible si solo se pierde la capacidad
 de acelerar. Una pérdida en reposo con beta cero requiere otra política; la
-transición nominal de crucero a frenado y las demás emergencias del frenado
-preventivo quedan pendientes. Véase [física de navegación](../systems/nav-physics.es.md).
+restante pérdida con beta positiva en navegación nominal o preventiva se
+aborda en D2B2-D2. Véase [física de navegación](../systems/nav-physics.es.md).
+
+**D2B2-D2 implementado localmente:** una pérdida propulsiva transitoria durante
+el crucero nominal conserva el plan pagado si sigue siendo viable. La falta de
+frenado en el límite nominal o en la transición preventiva del 35 %, y su
+pérdida durante el frenado preventivo activo, llevan a inercia desde el
+movimiento real con aviso de emergencia. D2B2-B recupera automáticamente el
+frenado sin otro cobro. Las regresiones dirigidas mediante GameLoop también
+cubren la pérdida eléctrica tras un intervalo positivo de aceleración, el
+despertar de emergencia, la persistencia y la conservación del combustible.
+La pérdida con beta cero requiere otra decisión de diseño; PT001-06B y
+NAV-BRAKE-01C siguen pendientes. Véase [física de navegación](../systems/nav-physics.es.md).
 
 PT002-03: una copia privada de la partida real posterior al despertar reprodujo
 un deslastre de `power_core` en tiempo cero con SoC del 10 % durante el frenado

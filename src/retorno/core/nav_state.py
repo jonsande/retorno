@@ -179,17 +179,26 @@ class InertialContinuation:
                         or replacement.braking_segment != self.interrupted_segment):
                     raise ValueError("inertial substituted braking history is invalid")
             elif (nominal.segments[nominal.phase_index] != self.interrupted_segment
-                  or nominal.phase_index not in (0, len(nominal.segments) - 1)
                   or (nominal.phase_index == 0
                       and self.interrupted_segment.proper_acceleration_m_s2 <= 0)
-                  or (nominal.phase_index != 0
-                      and self.interrupted_segment.proper_acceleration_m_s2 >= 0)):
+                  or (nominal.phase_index == len(nominal.segments) - 1
+                      and self.interrupted_segment.proper_acceleration_m_s2 >= 0)
+                  or (nominal.phase_index not in (0, len(nominal.segments) - 1)
+                      and self.interrupted_segment.proper_acceleration_m_s2 != 0)):
                 raise ValueError("inertial nominal maneuver history is invalid")
         elif (replacement is not None or receipt is None
               or receipt.segment != self.interrupted_segment
               or receipt.destination_id != self.destination_id
               or self.interrupted_segment.proper_acceleration_m_s2 >= 0):
             raise ValueError("inertial independent braking needs its spent receipt")
+
+    @property
+    def braking_ceiling_m_s2(self) -> float:
+        """Paid deceleration magnitude; cruise uses the nominal symmetric profile."""
+        if self.interrupted_segment.proper_acceleration_m_s2 == 0:
+            assert self.nominal_plan is not None
+            return self.nominal_plan.profile.proper_acceleration_m_s2
+        return abs(self.interrupted_segment.proper_acceleration_m_s2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -534,8 +543,10 @@ class PhysicalTransitState:
         if (self.pending_transition == "inertia"
                 and not (self.intent == "brake" or
                          self.intent == "accelerate" and self.nominal_plan is not None)
-                and not (self.intent == "coast" and self.recovery_coast_interruption is not None)):
-            raise ValueError("pending inertia requires an interrupted powered segment")
+                and not (self.intent == "coast" and (
+                    self.recovery_coast_interruption is not None or
+                    self.nominal_plan is not None and self.nominal_plan.phase_index == 1))):
+            raise ValueError("pending inertia requires an interrupted paid journey")
         if self.propulsion_authorization is not None and (
             self.propulsion_authorization.segment != self.active_segment
             or self.propulsion_authorization.destination_id != self.original_destination_id
@@ -662,7 +673,8 @@ class PhysicalTransitState:
                     or self.original_destination_id != inertia.destination_id
                     or self.intent != "coast"
                     or (not self.braking_started
-                        and inertia.interrupted_segment.proper_acceleration_m_s2 <= 0)
+                        and not (inertia.nominal_plan is not None
+                                 and inertia.nominal_plan.phase_index < len(inertia.nominal_plan.segments) - 1))
                     or not self.replan_required or self.pending_transition is not None
                     or self.safety_braking or self.propulsion_authorization is not None
                     or self.nominal_braking_substitution is not None

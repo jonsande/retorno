@@ -1263,3 +1263,22 @@ continuar. Se conserva la detención técnica existente hasta definir por
 separado la política de salida o detención; esta fase no asigna velocidad
 positiva. La transición nominal de crucero a frenado y las demás emergencias
 del frenado preventivo permanecen fuera de esta intervención.
+
+**Implementado en D2B2-D2.** Una interrupción propulsiva transitoria durante
+el crucero nominal conserva el viaje pagado mientras pueda iniciarse el
+frenado en su límite previsto. Si allí no hay capacidad efectiva de frenado,
+el segmento real de crucero y su tiempo transcurrido pasan al historial
+inercial; no se registra un frenado anterior. El plan se invalida y el aviso
+de emergencia despierta de la hibernación sin desactivar el tiempo automático.
+El perfil nominal pagado fija el límite de desaceleración de la recuperación
+D2B2-B. En el umbral preventivo del 35 %, la regulación eléctrica se resuelve
+antes de iniciar el frenado sustitutivo. Si ya no es posible frenar, la inercia
+conserva el segmento real de aceleración o crucero. La pérdida durante un
+frenado preventivo activo conserva el historial del frenado sustitutivo real.
+Los cortes eléctricos y operativos, incluida la pérdida eléctrica después de
+un intervalo positivo de aceleración, usan la misma emergencia y recuperación
+automática sin otro cobro. Posición, beta, relojes G/P/B, trabajos interiores
+y guardado/carga en la versión actual mantienen su continuidad. Una pérdida
+con beta cero sigue pendiente de la política de detención independiente; esta
+intervención no cambia el momento del frenado nominal ni otros límites de
+navegación.
