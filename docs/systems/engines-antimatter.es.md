@@ -186,3 +186,11 @@ original; `capsules_paid` registra ese importe histórico, sin nuevo débito.
 Un viaje nuevo tras una detención real paga su tarifa ordinaria. Las API
 manuales y las pruebas de cobros sucesivos descritas arriba son históricas.
 Véase [física de navegación](nav-physics.es.md) para la política vigente.
+
+## D2B2-D3: salida no iniciada
+
+Si se pierde la propulsión efectiva después de cobrar un viaje nominal pero
+antes de cualquier aceleración física, la cancelación devuelve exactamente
+`capsules_paid` de ese viaje una sola vez. Es la única excepción a la ausencia
+de devolución de un viaje interrumpido. No deshace averías ni efectos
+eléctricos; un viaje posterior aceptado paga su tarifa ordinaria vigente.

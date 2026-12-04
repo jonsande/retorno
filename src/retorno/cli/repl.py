@@ -1528,6 +1528,12 @@ def render_events(state, events, origin_override: str | None = None) -> None:
                     "en": "Propulsion lost during acceleration. Continuing by inertia; the arrival plan is invalid.",
                     "es": "Propulsión perdida durante la aceleración. Continuación por inercia; el plan de llegada ya no es válido.",
                 }
+            if (e.type == EventType.PROPULSION_LOST
+                    and e.data.get("phase") == "departure_cancelled"):
+                messages[EventType.PROPULSION_LOST] = {
+                    "en": "Departure cancelled: propulsion was unavailable before acceleration. The prepaid antimatter was refunded.",
+                    "es": "Salida cancelada: no había propulsión antes de acelerar. Se devolvió la antimateria anticipada.",
+                }
             if e.type == EventType.PROPULSION_LOST and e.data.get("phase") in {
                     "nominal_brake_start", "safety_brake_start", "safety_brake"}:
                 messages[EventType.PROPULSION_LOST] = {

@@ -280,7 +280,13 @@ class Engine:
                     and physical.inertial_continuation is None
                     and physical.recovery_execution is None) else []
                 physical = staged.ship.physical_transit
-                if loss_events:
+                if loss_events and physical is None:
+                    result = self._advance_ordinary_causal_interval(staged, dt)
+                    events = loss_events + list(result.events)
+                    if ((result.terminal and result.remaining_s > 0)
+                            or (not result.terminal and result.blocked_reason is not None)):
+                        raise OrdinaryAdvanceStopped(result)
+                elif loss_events:
                     events = loss_events + self._tick_inertial(staged, dt)
                 elif physical.pending_transition == "safety_brake":
                     events = self._tick_safety_braking(staged, dt)
@@ -339,6 +345,20 @@ class Engine:
             electrical = self._integrate_power_interval(probe, 0.0)
         if self._physical_propulsion_available(probe, intent):
             return []
+        physical = probe.ship.physical_transit
+        assert physical is not None
+        if physical.motion.beta <= 0:
+            if self._unstarted_nominal_departure(probe):
+                if not available:
+                    probe.ship.power.p_gen_kw = self._compute_p_gen(probe)
+                    electrical = self._integrate_power_interval(probe, 0.0)
+                event = self._cancel_unstarted_nominal_departure(
+                    probe, cause="electrical" if available else "operational")
+                for item in (*electrical, event):
+                    self._record_event(probe.events, item)
+                self._commit_physical_state(state, probe)
+                return [*electrical, event]
+            raise RuntimeError("maneuver propulsion unavailable with no residual physical motion")
         if (intent == "accelerate"
                 and self._physical_propulsion_available(probe, "brake")
                 and probe.ship.physical_transit.nominal_plan is not None):
@@ -354,8 +374,6 @@ class Engine:
             return []
         physical = probe.ship.physical_transit
         assert physical is not None
-        if physical.motion.beta <= 0:
-            raise RuntimeError("maneuver propulsion unavailable with no residual physical motion")
         if physical.recovery_execution is not None:
             for item in electrical:
                 self._record_event(probe.events, item)
@@ -383,6 +401,40 @@ class Engine:
             self._record_event(probe.events, item)
         self._commit_physical_state(state, probe)
         return [*electrical, event]
+
+    @staticmethod
+    def _unstarted_nominal_departure(state: GameState) -> bool:
+        physical = state.ship.physical_transit
+        if physical is None or physical.nominal_plan is None:
+            return False
+        nominal = physical.nominal_plan
+        start = physical.active_segment.start
+        return (physical.intent == "accelerate" and nominal.phase_index == 0
+                and not nominal.invalidated and not nominal.completed
+                and physical.pending_transition is None
+                and physical.elapsed_galactic_s == 0
+                and physical.motion == start and start.beta == 0
+                and start.distance_m == 0 and start.galactic_s == state.clock.t
+                and start.proper_s == state.clock.ship_elapsed_s
+                and state.ship.transit_from == nominal.origin_id
+                and state.world.current_node_id == nominal.origin_id)
+
+    def _cancel_unstarted_nominal_departure(self, state: GameState, *, cause: str) -> Event:
+        """Refund one prepaid journey that has made no powered movement."""
+        assert self._unstarted_nominal_departure(state)
+        physical = state.ship.physical_transit
+        assert physical is not None and physical.nominal_plan is not None
+        nominal = physical.nominal_plan
+        state.ship.antimatter_capsules += nominal.capsules_paid
+        self._clear_physical_transit_metadata(state.ship)
+        return self._make_event(
+            state, EventType.PROPULSION_LOST, Severity.CRITICAL,
+            SourceRef(kind="ship", id=state.ship.ship_id),
+            "Departure cancelled before acceleration; prepaid fuel refunded",
+            data={"cause": cause, "phase": "departure_cancelled",
+                  "from": nominal.origin_id, "destination_id": nominal.destination_id,
+                  "fuel_refunded": nominal.capsules_paid},
+        )
 
     def _paid_brake_unavailable(self, state: GameState, *, phase: str,
                                 electrical: list[Event]) -> Event:
@@ -724,6 +776,22 @@ class Engine:
         """Metre-scale arrival tolerance, widened only by binary resolution."""
         return max(1.0, 64 * math.ulp(max(1.0, distance_m)))
 
+    @staticmethod
+    def _clear_physical_transit_metadata(ship) -> None:
+        ship.physical_transit = None
+        ship.in_transit = False
+        ship.docked_node_id = None
+        ship.arrival_t = 0.0
+        ship.transit_start_t = 0.0
+        ship.transit_speed_ly_per_year = 0.0
+        ship.transit_from = ""
+        ship.transit_to = ""
+        if ship.transit_prev_op_mode:
+            ship.op_mode = ship.transit_prev_op_mode
+            ship.op_mode_source = ship.transit_prev_op_mode_source or "manual"
+        ship.transit_prev_op_mode = ""
+        ship.transit_prev_op_mode_source = ""
+
     def _finish_physical_transit(self, state: GameState) -> list[Event]:
         """Turn a completed physical brake into an orbit or an empty waypoint."""
         physical = state.ship.physical_transit
@@ -750,19 +818,7 @@ class Engine:
         route_m = light_years_to_metres(route_ly)
         position = world.current_pos_ly  # Written by the physical integrator.
         arrived = abs(physical.motion.distance_m - route_m) <= self._nominal_distance_tolerance(route_m)
-        ship.physical_transit = None
-        ship.in_transit = False
-        ship.docked_node_id = None
-        ship.arrival_t = 0.0
-        ship.transit_start_t = 0.0
-        ship.transit_speed_ly_per_year = 0.0
-        ship.transit_from = ""
-        ship.transit_to = ""
-        if ship.transit_prev_op_mode:
-            ship.op_mode = ship.transit_prev_op_mode
-            ship.op_mode_source = ship.transit_prev_op_mode_source or "manual"
-        ship.transit_prev_op_mode = ""
-        ship.transit_prev_op_mode_source = ""
+        self._clear_physical_transit_metadata(ship)
         events = self._clear_tmp_node(state)
         if arrived:
             ship.current_node_id = destination_id
@@ -1200,6 +1256,8 @@ class Engine:
                     or any(limit.time_s == 0 for limit in power_limits(snapshot))):
                 probe = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
                 loss = self._braking_power_loss_at_entry(probe)
+                if probe.ship.physical_transit is None:
+                    return min(horizon_s, 1.0)
                 if loss or probe.ship.physical_transit.pending_transition is not None:
                     cap = (min(horizon_s, 1.0)
                            if probe.ship.physical_transit.pending_transition == "inertia"

@@ -71,7 +71,9 @@ Véase la formulación completa del principio de suficiencia numérica en [worki
   causal ordinario](../systems/ordinary-causal-advance.es.md) y
   [estado actual](current-status.es.md).
 - **Implementado/exigido:** cada viaje nuevo paga su tarifa ordinaria una vez;
-  interrupción y recuperación conservan ese pago sin nuevo cargo ni devolución.
+  interrupción y recuperación tras movimiento físico conservan ese pago sin
+  nuevo cargo ni devolución. D2B2-D3 devuelve una sola vez una salida nominal
+  no iniciada si se pierde la propulsión antes de acelerar.
   Llegar requiere detención física real en destino.
   Propietarios: [motores y antimateria](../systems/engines-antimatter.es.md) y
   [física de navegación](../systems/nav-physics.es.md).

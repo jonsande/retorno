@@ -67,7 +67,9 @@ See the full numerical sufficiency principle in [working-rules.md](working-rules
   policy](../systems/temporal-domain-policy.md), the [ordinary causal design](../systems/ordinary-causal-advance.md),
   and [current status](current-status.md).
 - **Implemented/required:** a new journey pays its ordinary fare once;
-  interruption and recovery retain that payment without a new debit or refund. Arrival
+  interruption and recovery after physical movement retain that payment without
+  a new debit or refund. D2B2-D3 refunds an unstarted nominal departure exactly
+  once when propulsion is lost before acceleration. Arrival
   requires a real physical stop at the destination. Owners:
   [engines and antimatter](../systems/engines-antimatter.md) and
   [navigation physics](../systems/nav-physics.md).

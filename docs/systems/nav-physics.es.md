@@ -1282,3 +1282,15 @@ y guardado/carga en la versión actual mantienen su continuidad. Una pérdida
 con beta cero sigue pendiente de la política de detención independiente; esta
 intervención no cambia el momento del frenado nominal ni otros límites de
 navegación.
+
+**Implementado en D2B2-D3.** Si la propulsión nominal deja de estar disponible
+después del cobro pero antes de cualquier intervalo de aceleración, se cancela
+la salida con beta y distancia cero. La nave permanece en su origen real,
+abandona el tránsito físico, recupera el modo operativo anterior y limpia los
+metadatos de tránsito activos. Se devuelve una sola vez el importe exacto
+`capsules_paid` de ese viaje no iniciado; el deslastre eléctrico y las averías
+permanecen. El aviso crítico de cancelación despierta de la hibernación cuando
+corresponde, mientras el tiempo ordinario, las reparaciones y los viajes
+posteriores siguen sus vías existentes. No se crean historial inercial,
+waypoint ni llegada. Una vez iniciada físicamente la aceleración, siguen
+vigentes la interrupción D2B2-D1/D2 y la ausencia de devolución.

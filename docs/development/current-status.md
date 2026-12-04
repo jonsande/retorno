@@ -82,9 +82,9 @@ D2B2-C; the remaining propulsion losses belong to D2B2-D.
 during positive-beta nominal acceleration now enters inertia from the real
 acceleration segment, wakes hibernation, and can resume the same paid journey
 through D2B2-B automatic braking. The 35% preventive brake remains available
-when only acceleration capability is lost. A stationary beta-zero loss needs
-a separate policy. The remaining positive-beta nominal and preventive losses
-are addressed in D2B2-D2. See [navigation physics](../systems/nav-physics.md).
+when only acceleration capability is lost. The stationary beta-zero case is
+addressed in D2B2-D3; the remaining positive-beta nominal and preventive
+losses are addressed in D2B2-D2. See [navigation physics](../systems/nav-physics.md).
 
 **D2B2-D2 implemented locally:** transient propulsion loss in nominal cruise
 preserves a viable paid plan. Unavailable braking at the nominal boundary or
@@ -92,9 +92,16 @@ the 35% preventive transition, and loss during active preventive braking,
 enter inertia from actual motion with an emergency notice. D2B2-B restores
 braking automatically without another charge. Directed GameLoop regressions
 also cover electrical loss after a positive acceleration interval, emergency
-wake, persistence and fuel conservation. Beta-zero loss remains a separate
-design decision; PT001-06B and NAV-BRAKE-01C remain open. See
+wake, persistence and fuel conservation. The beta-zero case is addressed in
+D2B2-D3; PT001-06B and NAV-BRAKE-01C remain open. See
 [navigation physics](../systems/nav-physics.md).
+
+**D2B2-D3 implemented locally:** a paid nominal departure cancelled before
+physical acceleration refunds its exact prepaid fuel once and returns the
+ship to ordinary time at its real origin. Operational and electrical failures,
+hibernation wake, repair, a later public journey and save/load have directed
+GameLoop coverage. Positive-beta interruptions retain the paid journey and do
+not refund it. See [navigation physics](../systems/nav-physics.md).
 
 PT002-03: a private copy of the real post-wake save reproduced a zero-time
 `power_core` load shed at 10% SoC while nominal braking was active. The old

@@ -1,7 +1,6 @@
 """D2B2-D1: effective propulsion loss after nominal acceleration has begun."""
 from copy import deepcopy
 import math
-import pickle
 
 import pytest
 
@@ -111,15 +110,21 @@ def test_acceleration_only_loss_keeps_preventive_braking():
     assert not any(event.type == EventType.PROPULSION_LOST for event in events)
 
 
-def test_beta_zero_loss_does_not_invent_inertial_speed():
+def test_beta_zero_loss_cancels_unstarted_journey_without_inertial_speed():
     game = nominal_game(1e9)
+    fuel = game.ship.antimatter_capsules
     Engine().prepare_nominal_physical_travel(
         game, "NOMINAL_B", proper_acceleration_m_s2=1e7)
+    paid = game.ship.physical_transit.nominal_plan.capsules_paid
     GameLoop(Engine(), game).apply_action(parse_command("power off power_core"))
-    before = pickle.dumps(game)
-    with pytest.raises(RuntimeError, match="no residual physical motion"):
-        Engine().tick(game, 1)
-    assert pickle.dumps(game) == before
-    assert game.ship.physical_transit.motion.beta == 0
+    assert game.ship.antimatter_capsules == fuel - paid
+    events = GameLoop(Engine(), game).advance_interval(1)
+    assert game.ship.physical_transit is None
+    assert game.ship.antimatter_capsules == fuel
+    assert game.clock.t == 1
+    assert game.world.current_node_id == game.ship.current_node_id
+    assert not any(event.type in {EventType.ARRIVED, EventType.PHYSICAL_STOPPED}
+                   for event in events)
+    assert [event.type for event in events].count(EventType.PROPULSION_LOST) == 1
 
 

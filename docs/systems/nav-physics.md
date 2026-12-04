@@ -1198,3 +1198,14 @@ recovery path without another charge. Position, beta, G/P/B clocks, interior
 jobs and current-version save/load remain continuous. A loss at beta zero
 still requires the separate stationary policy; this increment does not change
 nominal brake timing or other navigation boundaries.
+
+**Implemented in D2B2-D3.** If nominal propulsion becomes unavailable after
+payment but before any acceleration interval, the departure is cancelled at
+beta and distance zero. The ship stays at its real origin, leaves physical
+transit, restores its previous operating mode and clears active transit
+metadata. The exact `capsules_paid` of that unstarted journey is refunded
+once; electrical shedding and damage remain. A critical departure notice
+wakes hibernation when applicable, while ordinary time, repairs and later
+journeys use their existing paths. No inertial history, waypoint or arrival is
+created. Once physical acceleration has begun, the D2B2-D1/D2 interruption
+and no-refund rules continue to apply.

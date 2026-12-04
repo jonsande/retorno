@@ -180,3 +180,11 @@ each active brake to a receipt derived from the original payment; its
 A new journey after a real stop pays its ordinary fare. The old manual
 recovery APIs and repeated-payment tests described above are historical.
 See [navigation physics](nav-physics.md) for the active stopping policy.
+
+## D2B2-D3 unstarted departure
+
+If effective propulsion is lost after a nominal journey is charged but before
+any physical acceleration, cancellation refunds exactly that journey's
+`capsules_paid` once. The refund is the sole exception to the no-refund rule
+for interrupted travel. It does not undo electrical or system damage, and a
+later accepted journey pays its then-current ordinary fare.

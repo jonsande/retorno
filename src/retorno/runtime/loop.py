@@ -230,6 +230,14 @@ class GameLoop:
                     raise NavigationAdvanceBlocked(
                         "Physical phase cannot advance at clock resolution", elapsed, events)
                 try:
+                    if (physical is not None and isinstance(self.engine, Engine)
+                            and self.engine._unstarted_nominal_departure(self.state)):
+                        departure_events = self.engine._braking_power_loss_at_entry(self.state)
+                        if self.state.ship.physical_transit is None:
+                            events.extend(departure_events)
+                            if stop_when is not None and stop_when(self.state, departure_events):
+                                break
+                            physical = None
                     if physical is not None:
                         step = self.engine.next_physical_step(self.state, step)
                     elif (stop_at_arrival and not isinstance(self.engine, Engine)

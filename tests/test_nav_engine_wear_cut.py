@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from retorno.bootstrap import create_initial_state_sandbox
+from retorno.cli.parser import parse_command
 from retorno.config.balance import Balance
 from retorno.core.engine import Engine
 from retorno.core.nav_boundaries import TemporalLimit
@@ -358,10 +359,17 @@ def test_close_but_earlier_electrical_limit_is_not_merged_with_engine_cut():
     assert pickle.dumps(game) == before
 
 
-def test_engine_isolation_during_prepared_travel_rejects_without_advancement():
+def test_engine_isolation_during_prepared_travel_cancels_and_refunds():
     game, _ = _critical_nominal()
-    game.ship.systems["engines"].forced_offline = True
-    before = pickle.dumps(game)
-    with pytest.raises(RuntimeError, match="unavailable"):
-        Engine().tick(game, 1)
-    assert pickle.dumps(game) == before
+    prepaid = game.ship.physical_transit.nominal_plan.capsules_paid
+    before_fuel = game.ship.antimatter_capsules
+    before_health = game.ship.systems["engines"].health
+    loop = GameLoop(Engine(), game)
+    loop.apply_action(parse_command("power off engines"))
+    events = loop.advance_interval(1)
+    assert game.ship.physical_transit is None
+    assert game.ship.antimatter_capsules == before_fuel + prepaid
+    assert game.ship.systems["engines"].forced_offline
+    assert game.ship.systems["engines"].health <= before_health
+    assert game.clock.t == 1
+    assert [event.type for event in events].count(EventType.PROPULSION_LOST) == 1
