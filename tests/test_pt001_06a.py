@@ -54,22 +54,27 @@ def private_save(request):
     return request.getfixturevalue(request.param)
 
 
-def test_save_rejected_tick_is_atomic_and_initial_step_pauses(private_save):
+def test_save_confirms_terminal_without_physical_advance(private_save):
     state = load_single_slot(private_save).state
     assert state.ship.physical_transit is not None
     assert state.ship.systems["core_os"].state == SystemState.OFFLINE
-    before = pickle.dumps(state)
+    before_motion = pickle.dumps(state.ship.physical_transit)
     loop = GameLoop(Engine(), state)
-    with pytest.raises(NavigationAdvanceBlocked, match="critical survival transitions"):
+    with pytest.raises(NavigationAdvanceBlocked, match="Survival has ended") as stopped:
         loop.step(1.0)
-    assert pickle.dumps(state) == before
-    assert not loop.step_initial()
+    assert stopped.value.terminal
+    assert stopped.value.elapsed_s == 0
+    assert stopped.value.diagnostic == "terminal survival: core_os_offline"
     assert state.clock.t == load_single_slot(private_save).state.clock.t
-    assert loop.last_auto_error == "Physical segment with critical survival transitions needs causal cuts"
+    assert pickle.dumps(state.ship.physical_transit) == before_motion
+    assert state.os.terminal_lock and state.os.terminal_reason == "core_os_offline"
+    assert not loop.step_initial()
+    assert state.clock.last_dt == 0
+    assert loop.last_auto_error is None
     assert not loop._auto_tick_enabled
-    warning = loop.drain_events()[-1][1]
-    assert warning.type == EventType.BOOT_BLOCKED
-    assert warning.data["reason"] == "physical_advance_blocked"
+    notice = loop.drain_events()[-1][1]
+    assert notice.type == EventType.BOOT_BLOCKED
+    assert notice.data["reason"] == "terminal_survival"
     assert repl._command_blocked_message(state, parse_command("power on core_os"))
     assert repl._command_blocked_message(state, parse_command("status")) is None
 
@@ -84,7 +89,8 @@ def test_textual_loads_private_save_and_reports_paused_time(private_save, monkey
             await pilot.pause()
             assert app.loop.state.clock.t == original_t
             assert not app.loop._auto_tick_enabled
-            assert any("time advance" in line.lower() or "avance" in line.lower()
+            assert any("survival has ended" in line.lower()
+                       or "supervivencia ha terminado" in line.lower()
                        for line in app._log_buffer)
             input_widget = app.query_one("#input", Input)
             input_widget.value = "power on core_os"
@@ -109,8 +115,7 @@ def test_cli_loads_private_save_and_reports_paused_time(private_save, monkeypatc
     repl.main()
     assert private_save.read_bytes() == original
     output = capsys.readouterr().out
-    assert "Automatic physical advance stopped" in output
-    assert "critical" in output.lower() or "crític" in output.lower()
+    assert "Automatic time stopped: survival has ended" in output
     assert "Terminal control lost" in output or "Control de terminal perdido" in output
 
 

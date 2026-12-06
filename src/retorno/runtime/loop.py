@@ -11,6 +11,7 @@ from retorno.core.actions import Action
 from retorno.core.engine import Engine
 from retorno.core.gamestate import GameState
 from retorno.model.events import Event, EventType, Severity, SourceRef
+from retorno.model.systems import SystemState
 
 
 class NavigationAdvanceBlocked(RuntimeError):
@@ -213,6 +214,16 @@ class GameLoop:
         while True:
             with self._lock:
                 physical = self.state.ship.physical_transit
+                if physical is not None and isinstance(self.engine, Engine):
+                    core_os = self.state.ship.systems.get("core_os")
+                    if self.state.os.terminal_lock or (
+                            core_os is not None and core_os.state == SystemState.OFFLINE):
+                        self.engine._apply_critical_system_consequences(
+                            self.state, 0.0, report_grace_start=False)
+                        self.state.clock.last_dt = elapsed
+                        raise NavigationAdvanceBlocked(
+                            "Survival has ended", elapsed, events, terminal=True,
+                            diagnostic=f"terminal survival: {self.state.os.terminal_reason}")
                 # Keep the requested duration local. Subtracting large G dates
                 # can shorten a representable job ETA before its causal cut.
                 step = (requested_end - self.state.clock.t
@@ -276,12 +287,22 @@ class GameLoop:
                         raise
                     raise NavigationAdvanceBlocked(str(exc), elapsed, events) from exc
                 events.extend(batch)
+                committed_step = (self.state.clock.last_dt
+                                  if self.state.os.terminal_lock else step)
                 if not snapped_to_endpoint:
-                    remaining_s = max(0.0, remaining_s - step)
+                    remaining_s = max(0.0, remaining_s - committed_step)
                 # The selected physical duration is the confirmed local debit.
                 # Subtracting large absolute clocks can erase its low bits.
-                elapsed += step
+                elapsed += committed_step
                 self.state.clock.last_dt = elapsed
+                if self.state.os.terminal_lock:
+                    terminal_tail = (requested_end - self.state.clock.t
+                                     if snapped_to_endpoint else remaining_s)
+                    if terminal_tail > 0:
+                        raise NavigationAdvanceBlocked(
+                            "Survival has ended", elapsed, events, terminal=True,
+                            diagnostic=f"terminal survival: {self.state.os.terminal_reason}")
+                    break
                 arrived = ((physical is not None and self.state.ship.physical_transit is None)
                            or (stop_at_arrival and not self.state.ship.in_transit
                                and physical is None))
@@ -353,6 +374,18 @@ class GameLoop:
     def _stop_auto_after_terminal(self, events: list[Event]) -> None:
         with self._lock:
             self._events_auto.extend(events)
+            seq = self.state.events.next_event_seq
+            self.state.events.next_event_seq += 1
+            notice = Event(
+                event_id=f"E{seq:05d}", t=int(self.state.clock.t),
+                type=EventType.BOOT_BLOCKED, severity=Severity.CRITICAL,
+                source=SourceRef(kind="ship", id=self.state.ship.ship_id),
+                message="Automatic time stopped: survival has ended",
+                data={"message_key": "boot_blocked", "reason": "terminal_survival",
+                      "terminal_reason": self.state.os.terminal_reason},
+            )
+            self.state.events.recent.append(notice)
+            self._events_auto.append(notice)
             self._auto_tick_enabled = False
             self._stop.set()
         self._set_auto_debt(0.0)

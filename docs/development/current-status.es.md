@@ -101,7 +101,7 @@ movimiento real con aviso de emergencia. D2B2-B recupera automáticamente el
 frenado sin otro cobro. Las regresiones dirigidas mediante GameLoop también
 cubren la pérdida eléctrica tras un intervalo positivo de aceleración, el
 despertar de emergencia, la persistencia y la conservación del combustible.
-La pérdida con beta cero se aborda en D2B2-D3; PT001-06B y
+La pérdida con beta cero se aborda en D2B2-D3; PT001-06B2 y
 NAV-BRAKE-01C siguen pendientes. Véase [física de navegación](../systems/nav-physics.es.md).
 
 **D2B2-D3 implementado localmente:** una salida nominal pagada que se cancela
@@ -180,7 +180,7 @@ siguiente actividad. El diagnóstico de ETA físico subresolución sigue abierto
 | ID | Estado | Incidencia o resultado aprobado; trabajo técnico pendiente |
 | --- | --- | --- |
 | PT001-01/09 | B implementado; validación general definitiva completada | El tiempo automático conserva la deuda activa tras plazos incumplidos y la recupera con pasos acotados y cesiones. Pausas, avance manual, hibernación, errores y cierre descartan la deuda; los reinicios permitidos comienzan épocas nuevas. Superadas 727 pruebas y 169 subpruebas. Quedan abiertos la sobrecarga sostenida y la percepción en terminal real; véase el [diagnóstico](../testing/pt001-01-09-diagnosis.es.md). |
-| PT001-06 | 06A: carga protegida; transición causal pendiente | La partida real carga en CLI y Textual; el avance se pausa y se informa cuando `core_os` ya está apagado durante tránsito físico. Se impide apagar `core_os` o `life_support` mediante comandos públicos mientras hay tránsito físico. El terminal apagado conserva sus restricciones: la partida afectada no puede reanudar el viaje sin una futura transición causal de supervivencia, fuera de 06A. |
+| PT001-06 | 06B1: apagado físico de core implementado; 06B2 pendiente | La partida real confirma el terminal de `core_os` en el instante físico inicial sin movimiento. Un apagado alcanzado durante el movimiento conserva el estado físico y el débito de trabajo transcurridos y detiene los efectos posteriores. GameLoop, el tiempo automático y la hibernación clasifican el resultado como terminal; el guardado/carga vigente conserva bloqueo y movimiento. Sigue la prevención del apagado público de sistemas críticos. La gracia física del soporte vital corresponde a 06B2. |
 | PT001-07 | Aprobado; validación general definitiva completada | Recarga variable y reserva con umbral del 25 %, contabilidad energética y cortes causales tras la regulación eléctrica efectiva. Superadas 677 pruebas y 169 subpruebas. |
 | TEMP-01 | Activación productiva B2E y B2V-A1/B/F implementadas; validación técnica TEMP-01B2 completada; PLAYTEST-002 siguiente; B1A/B1B/B1C consolidados; B2A/B2B/B2C aprobados; B2D1/F interna; supervivencia B2D2/F aprobada; B2D2B/F, B2D2C/F, B2D3A/F y B2D3B/F implementadas internamente | La [reparación pasiva de bahía](../systems/drone-passive-repair.es.md) usa oportunidades persistentes por segundo propio. El [riesgo de emergencia](../systems/emergency-job-risk.es.md), incluidas las correcciones numéricas F/F2, usa un umbral exponencial persistente y exposición acumulada. B1C extrae fases del tick ordinario histórico; F/F2 preservan las duraciones locales y la resolución de extremos físicos. Validación general definitiva ejecutada por el usuario tras B1C-F2: **771 pruebas y 169 subpruebas superadas en 484,24 s**. El [diseño causal ordinario](../systems/ordinary-causal-advance.es.md) coordina narrativa programada, ventanas de radio conocidas, recuperación y vencimiento exacto de la gracia de soporte vital en G dentro de tramos transaccionales; B2D2-F comunica el apagado terminal en el extremo exacto y con duración cero. B2D2B separa el deslastre terminal seleccionado de la energía y el desgaste integrado del intervalo anterior, y revalida trabajos y radio. B2D2B-F alinea el sentido de cruce de umbrales eléctricos exactos entre selector e integrador causal e impide adelantar el deslastre temporizado. Una partida nueva completa con semilla 1810 termina una petición interna de 1 000 000 segundos G en la validación dirigida. B2E conecta el avance ordinario productivo con el coordinador causal. B2D2C selecciona cortes integrados de salud de sistemas, suelo del casco y radiación, y resuelve generación, distribución, trabajos, radio y supervivencia en sus fronteras. B2D2C-F contabiliza ETA y riesgo transcurridos antes del apagado terminal de core_os y elimina cortes redundantes de igualdad en salud estricta con relojes avanzados. B2D3A/F coordina mantenimiento de drones, fronteras de batería/dosis, retorno y operadores deshabilitados. B2D3B añade edad fraccionaria G de alertas, fronteras efectivas de alertas/radiación y revalidación en los extremos de la vía interna; B2D3B-F coordina las oportunidades finales con el cierre aritmético de la petición. Todos los trabajos productivos siguen en G; TEMP-01B3 y las migraciones TEMP-01C/D/E/F posteriores no han comenzado. |
 | PT001-08 | 08-F2 implementado; validación dirigida completada | La hibernación normal de Textual permanece oscura durante el procesamiento; CLI guarda silencio tras limpiar la pantalla. El debug existente muestra progreso real. Los despertares ordinarios y las emergencias legítimas conservan su secuencia. Las excepciones y los bloqueos causales devueltos pausan el tiempo automático, muestran el avance real y omiten la narración de despertar; el evento final registrado comunica una detención técnica al consultarlo después. CLI puede guardar al salir. |
@@ -192,8 +192,8 @@ siguiente actividad. El diagnóstico de ETA físico subresolución sigue abierto
 | PT001-11 | Diseño aprobado; implementación pendiente | `ACTIVE` durante aceleración y frenado; `STANDBY` durante crucero con reactivación anticipada; `OFFLINE` automático tras detenerse efectivamente en destino. Separar estado operativo, salud del sistema y causa de desconexión. La reactivación para una nueva partida, los consumos, el desgaste y los tiempos de arranque requieren concreción en NAV-BRAKE-01C. |
 
 La tabla distingue defectos observados de comportamiento futuro aprobado. No
-afirma que PT001-11 esté implementada; PT001-06 solo tiene la
-protección de carga y prevención de 06A. Siguen vigentes los
+afirma que PT001-11 esté implementada; PT001-06B1 cubre el apagado físico de
+core y la gracia de soporte vital sigue pendiente. Siguen vigentes los
 contratos causales, económicos, transaccionales y de conocimiento.
 
 ## Trabajo inmediato de TEMP-01
@@ -237,8 +237,8 @@ contratos causales, económicos, transaccionales y de conocimiento.
 - **TEMP-01B3 y TEMP-01C/D/E/F:** conservar las migraciones aprobadas de
   dominio tipado de trabajos, trabajo a bordo, drones, supervivencia/registros
   y evolución externa/narrativa en el orden de la [auditoría temporal](../systems/temporal-bases-audit.es.md).
-- **PT001-06B:** transición causal de supervivencia para la partida afectada
-  en tránsito físico; solo están implementadas las protecciones de 06A.
+- **PT001-06B2:** sigue pendiente la transición de gracia física del soporte
+  vital tras confirmar 06B1 el terminal de core en la partida afectada.
 - **NAV-BRAKE-01B3H-D2B2:** A/B implementados localmente; C/D pendientes.
   Conserva el identificador completo del hito antes registrado como D2B2.
 - **NAV-BRAKE-01C:** pendiente el estado operativo de motores asociado a

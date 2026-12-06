@@ -272,6 +272,13 @@ class Engine:
             # on this exact in-memory schema.
             with universe_rules_transaction():
                 staged = pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
+                core_os = staged.ship.systems.get("core_os")
+                if staged.os.terminal_lock or (core_os and core_os.state == SystemState.OFFLINE):
+                    events = self._apply_critical_system_consequences(
+                        staged, 0.0, report_grace_start=False)
+                    staged.clock.last_dt = 0.0
+                    self._commit_physical_state(state, staged)
+                    return events
                 physical = staged.ship.physical_transit
                 loss_events = self._braking_power_loss_at_entry(staged) if (
                     (physical.intent == "brake" or
@@ -279,6 +286,13 @@ class Engine:
                     and physical.pending_transition is None
                     and physical.inertial_continuation is None
                     and physical.recovery_execution is None) else []
+                core_os = staged.ship.systems.get("core_os")
+                if staged.os.terminal_lock or (core_os and core_os.state == SystemState.OFFLINE):
+                    loss_events.extend(self._apply_critical_system_consequences(
+                        staged, 0.0, report_grace_start=False))
+                    staged.clock.last_dt = 0.0
+                    self._commit_physical_state(state, staged)
+                    return loss_events
                 physical = staged.ship.physical_transit
                 if loss_events and physical is None:
                     result = self._advance_ordinary_causal_interval(staged, dt)
@@ -300,7 +314,7 @@ class Engine:
                     events = self._tick_nominal_physical_travel(staged, dt, _staged=True)
                 else:
                     events = self._tick_physical_segment(staged, dt, _staged=True)
-                if dt > 0:
+                if dt > 0 and not staged.os.terminal_lock:
                     events.extend(self._finish_physical_transit(staged))
                 self._commit_physical_state(state, staged)
                 return events
@@ -343,6 +357,14 @@ class Engine:
         if available:
             probe.ship.power.p_gen_kw = self._compute_p_gen(probe)
             electrical = self._integrate_power_interval(probe, 0.0)
+        core_os = probe.ship.systems.get("core_os")
+        if core_os and core_os.state == SystemState.OFFLINE:
+            for item in electrical:
+                self._record_event(probe.events, item)
+            self._apply_critical_system_consequences(
+                probe, 0.0, report_grace_start=False)
+            self._commit_physical_state(state, probe)
+            return electrical
         if self._physical_propulsion_available(probe, intent):
             return []
         physical = probe.ship.physical_transit
@@ -701,12 +723,23 @@ class Engine:
             raise RuntimeError("recovery tick exceeds its physical horizon")
         staged = deepcopy(state)
         _, events = self._begin_physical_job_slice(staged)
-        staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
-        electrical = self._integrate_power_interval(staged, 0.0)
+        core_os = staged.ship.systems.get("core_os")
+        electrical = []
+        if not (staged.os.terminal_lock or
+                (core_os and core_os.state == SystemState.OFFLINE)):
+            staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
+            electrical = self._integrate_power_interval(staged, 0.0)
         events.extend(electrical)
         for event in events:
             if not any(event is prior for prior in staged.events.recent):
                 self._record_event(staged.events, event)
+        core_os = staged.ship.systems.get("core_os")
+        if core_os and core_os.state == SystemState.OFFLINE:
+            events.extend(self._apply_critical_system_consequences(
+                staged, 0.0, report_grace_start=False))
+            staged.clock.last_dt = 0.0
+            self._commit_physical_state(state, staged)
+            return events
         physical = staged.ship.physical_transit
         assert physical is not None and physical.recovery_execution is not None
         recovery = physical.recovery_execution
@@ -743,6 +776,8 @@ class Engine:
             phase_end = segment.start.galactic_s + segment.duration_galactic_s
             step = available if requested_end >= phase_end else min(remaining, available)
             events.extend(self._tick_physical_segment(staged, step))
+            if staged.os.terminal_lock:
+                break
             remaining = max(0.0, remaining - step)
             active = staged.ship.physical_transit
             assert active is not None and active.recovery_execution is not None
@@ -970,6 +1005,7 @@ class Engine:
             raise RuntimeError("nominal physical tick is below clock resolution")
         if requested_end > final_time:
             raise RuntimeError("physical tick exceeds the nominal journey endpoint")
+        start_t = state.clock.t
         staged = state if _staged else deepcopy(state)
         events: list[Event] = []
         remaining = dt
@@ -982,6 +1018,8 @@ class Engine:
                 raise RuntimeError("nominal physical phase cannot advance")
             step = min(remaining, available)
             events.extend(self._tick_physical_segment(staged, step, _staged=True))
+            if staged.os.terminal_lock:
+                break
             remaining = max(0.0, requested_end - staged.clock.t)
             if remaining <= 4 * math.ulp(max(1.0, requested_end)):
                 remaining = 0.0
@@ -1006,6 +1044,11 @@ class Engine:
                         for item in electrical:
                             self._record_event(staged.events, item)
                         events.extend(electrical)
+                        core_os = staged.ship.systems.get("core_os")
+                        if core_os and core_os.state == SystemState.OFFLINE:
+                            events.extend(self._apply_critical_system_consequences(
+                                staged, 0.0, report_grace_start=False))
+                            break
                     if not self._physical_propulsion_available(staged, next_intent):
                         if next_intent != "brake":
                             raise RuntimeError("nominal physical next phase lacks propulsion capacity")
@@ -1028,7 +1071,8 @@ class Engine:
                         raise RuntimeError("nominal physical arrival is outside physical tolerance")
                     staged.ship.physical_transit = replace(
                         active, nominal_plan=replace(nominal, completed=True))
-        staged.clock.last_dt = dt
+        staged.clock.last_dt = (staged.clock.t - start_t
+                                if staged.os.terminal_lock else dt)
         if not _staged:
             self._commit_physical_state(state, staged)
         return events
@@ -1041,6 +1085,10 @@ class Engine:
             return []
         staged = deepcopy(state)
         events = self._resolve_pending_safety_brake(staged)
+        if staged.os.terminal_lock:
+            staged.clock.last_dt = 0.0
+            self._commit_physical_state(state, staged)
+            return events
         if staged.ship.physical_transit.pending_transition == "inertia":
             events.extend(self._tick_inertial(staged, dt))
         else:
@@ -1056,6 +1104,11 @@ class Engine:
         electrical = self._integrate_power_interval(state, 0.0)
         for item in electrical:
             self._record_event(state.events, item)
+        core_os = state.ship.systems.get("core_os")
+        if core_os and core_os.state == SystemState.OFFLINE:
+            electrical.extend(self._apply_critical_system_consequences(
+                state, 0.0, report_grace_start=False))
+            return electrical
         if not self._physical_propulsion_available(state, "brake"):
             if physical.motion.beta <= 0:
                 raise RuntimeError("preventive braking loss has no residual physical motion")
@@ -1123,12 +1176,27 @@ class Engine:
                 if not any(event is prior for prior in staged.events.recent):
                     self._record_event(staged.events, event)
             events.extend(activation_events)
+            core_os = staged.ship.systems.get("core_os")
+            if core_os and core_os.state == SystemState.OFFLINE:
+                self._apply_critical_system_consequences(
+                    staged, 0.0, report_grace_start=False)
+                break
             due = self._next_job_completion_s(staged, interval)
             if due == 0:
                 self._advance_job_timers(staged, interval, 0.0)
                 finished_events, _ = self._resolve_job_interval(
-                    staged, interval, revalidate_drone_reserve=True)
+                    staged, interval, revalidate_drone_reserve=True,
+                    stop_on_core_shutdown=True)
                 finished_events.extend(self._update_drone_battery_alerts(staged))
+                core_os = staged.ship.systems.get("core_os")
+                if core_os and core_os.state == SystemState.OFFLINE:
+                    for event in finished_events:
+                        if not any(event is prior for prior in staged.events.recent):
+                            self._record_event(staged.events, event)
+                    events.extend(finished_events)
+                    self._apply_critical_system_consequences(
+                        staged, 0.0, report_grace_start=False)
+                    break
                 if any(staged.jobs.jobs[key].status == JobStatus.RUNNING
                        and staged.jobs.jobs[key].eta_s <= 0
                        for key in interval.job_keys):
@@ -1143,6 +1211,11 @@ class Engine:
                     if not any(event is prior for prior in staged.events.recent):
                         self._record_event(staged.events, event)
                 events.extend(electrical)
+                core_os = staged.ship.systems.get("core_os")
+                if core_os and core_os.state == SystemState.OFFLINE:
+                    self._apply_critical_system_consequences(
+                        staged, 0.0, report_grace_start=False)
+                    break
                 events.extend(self._resume_inertial_braking(staged))
                 recovery = staged.ship.physical_transit.recovery_execution
                 if recovery is not None and not recovery.invalidated:
@@ -1156,6 +1229,11 @@ class Engine:
                 if not any(event is prior for prior in staged.events.recent):
                     self._record_event(staged.events, event)
             events.extend(electrical)
+            core_os = staged.ship.systems.get("core_os")
+            if core_os and core_os.state == SystemState.OFFLINE:
+                self._apply_critical_system_consequences(
+                    staged, 0.0, report_grace_start=False)
+                break
             resumed = self._resume_inertial_braking(staged)
             if resumed:
                 events.extend(resumed)
@@ -1206,15 +1284,23 @@ class Engine:
                 )
             events.extend(self._tick_physical_segment(
                 staged, step, prepared_job_interval=interval, _staged=True))
+            if staged.os.terminal_lock:
+                break
             if interval.job_keys:
-                self._advance_job_timers(staged, interval, step)
                 finished_events, _ = self._resolve_job_interval(
-                    staged, interval, revalidate_drone_reserve=True)
+                    staged, interval, revalidate_drone_reserve=True,
+                    stop_on_core_shutdown=True)
                 finished_events.extend(self._update_drone_battery_alerts(staged))
                 for event in finished_events:
                     if not any(event is prior for prior in staged.events.recent):
                         self._record_event(staged.events, event)
                 events.extend(finished_events)
+                core_os = staged.ship.systems.get("core_os")
+                if core_os and core_os.state == SystemState.OFFLINE:
+                    self._apply_critical_system_consequences(
+                        staged, 0.0, report_grace_start=False)
+                    break
+            run_lore_scheduler_tick(staged)
             remaining = max(0.0, remaining - step)
             staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
             electrical = self._integrate_power_interval(staged, 0.0)
@@ -1222,12 +1308,19 @@ class Engine:
                 if not any(event is prior for prior in staged.events.recent):
                     self._record_event(staged.events, event)
             events.extend(electrical)
+            core_os = staged.ship.systems.get("core_os")
+            if core_os and core_os.state == SystemState.OFFLINE:
+                self._apply_critical_system_consequences(
+                    staged, 0.0, report_grace_start=False)
+                break
             events.extend(self._resume_inertial_braking(staged))
             recovery = staged.ship.physical_transit.recovery_execution
             if recovery is not None and not recovery.invalidated:
                 if remaining:
                     events.extend(self._tick_recovery(staged, remaining))
                 remaining = 0.0
+        if staged.os.terminal_lock:
+            staged.clock.last_dt = staged.clock.t - state.clock.t
         self._commit_physical_state(state, staged)
         return events
 
@@ -1385,13 +1478,20 @@ class Engine:
             interval, activation = self._begin_job_interval(
                 state, ordinary_causal=True)
             events.extend(activation)
+            core_os = state.ship.systems.get("core_os")
+            if state.os.terminal_lock or (core_os and core_os.state == SystemState.OFFLINE):
+                return interval, events
             if self._next_job_completion_s(state, interval) != 0:
                 return interval, events
             self._advance_job_timers(state, interval, 0.0)
             finished, resolved = self._resolve_job_interval(
-                state, interval, revalidate_drone_reserve=True)
+                state, interval, revalidate_drone_reserve=True,
+                stop_on_core_shutdown=True)
             events.extend(finished)
             events.extend(self._update_drone_battery_alerts(state))
+            core_os = state.ship.systems.get("core_os")
+            if core_os and core_os.state == SystemState.OFFLINE:
+                return interval, events
             if not resolved:
                 raise RuntimeError("zero-time physical job did not resolve")
 
@@ -1523,8 +1623,22 @@ class Engine:
             job_interval, instant_events = self._begin_physical_job_slice(state)
         elif job_interval.state_id != id(state) or not job_interval.causal:
             raise ValueError("physical job interval belongs to another state")
-        state.ship.power.p_gen_kw = self._compute_p_gen(state)
-        instant_events.extend(self._integrate_power_interval(state, 0.0))
+        core_os = state.ship.systems.get("core_os")
+        if not (state.os.terminal_lock or
+                (core_os and core_os.state == SystemState.OFFLINE)):
+            state.ship.power.p_gen_kw = self._compute_p_gen(state)
+            instant_events.extend(self._integrate_power_interval(state, 0.0))
+            core_os = state.ship.systems.get("core_os")
+        if state.os.terminal_lock or (core_os and core_os.state == SystemState.OFFLINE):
+            instant_events.extend(self._apply_critical_system_consequences(
+                state, 0.0, report_grace_start=False))
+            state.clock.last_dt = 0.0
+            for event in instant_events:
+                if not any(event is prior for prior in state.events.recent):
+                    self._record_event(state.events, event)
+            if not _staged:
+                self._commit_physical_state(target, state)
+            return instant_events
         instant_events.extend(retry_radio_opportunities(state))
         repair_start = self._passive_repair_context(state)
         physical = state.ship.physical_transit
@@ -1580,9 +1694,8 @@ class Engine:
             raise RuntimeError("Physical coast cannot carry a propulsion authorization")
         if state.ship.in_transit or state.ship.docked_node_id is not None:
             raise RuntimeError("Physical segment requires an undocked, non-legacy transit")
-        if (state.os.terminal_lock or state.ship.systems.get("core_os") is None
+        if (state.ship.systems.get("core_os") is None
                 or state.ship.systems.get("life_support") is None
-                or state.ship.systems["core_os"].state == SystemState.OFFLINE
                 or state.ship.systems["life_support"].state == SystemState.OFFLINE):
             raise RuntimeError("Physical segment with critical survival transitions needs causal cuts")
         distribution = state.ship.systems.get("energy_distribution")
@@ -1740,7 +1853,6 @@ class Engine:
                 data={"cause": "engine_integrity_15",
                       "destination_id": physical.original_destination_id,
                       "phase": "safety_brake" if substitution is not None else physical.intent}))
-        run_lore_scheduler_tick(staged)
         staged.ship.power.p_gen_kw = generation
         power_events = self._integrate_power_interval(staged, proper_dt)
         events.extend(power_events)
@@ -1822,12 +1934,38 @@ class Engine:
                         break
             system.health = health
             self._apply_health_state(system, staged, events, cause="degradation")
-        if prepared_job_interval is None and job_interval is not None:
+        if job_interval is not None:
             self._advance_job_timers(staged, job_interval, dt)
+        core_os = staged.ship.systems.get("core_os")
+        if core_os and core_os.state == SystemState.OFFLINE:
+            events.extend(self._apply_critical_system_consequences(
+                staged, 0.0, report_grace_start=False))
+            self._update_alert_timers(staged.events, dt)
+            for event in events:
+                if not any(event is prior for prior in staged.events.recent):
+                    self._record_event(staged.events, event)
+            if not _staged:
+                self._commit_physical_state(target, staged)
+            return events
+        if prepared_job_interval is None and job_interval is not None:
             finished, _ = self._resolve_job_interval(
-                staged, job_interval, revalidate_drone_reserve=True)
+                staged, job_interval, revalidate_drone_reserve=True,
+                stop_on_core_shutdown=True)
             events.extend(finished)
             events.extend(self._update_drone_battery_alerts(staged))
+            core_os = staged.ship.systems.get("core_os")
+            if core_os and core_os.state == SystemState.OFFLINE:
+                events.extend(self._apply_critical_system_consequences(
+                    staged, 0.0, report_grace_start=False))
+                self._update_alert_timers(staged.events, dt)
+                for event in events:
+                    if not any(event is prior for prior in staged.events.recent):
+                        self._record_event(staged.events, event)
+                if not _staged:
+                    self._commit_physical_state(target, staged)
+                return events
+        if prepared_job_interval is None:
+            run_lore_scheduler_tick(staged)
         internal = internal_radiation_rate(staged.ship.radiation_env_rad_per_s,
                                            staged.ship.hull_integrity)
         events.extend(self._update_ship_radiation_level_alerts(
@@ -6615,6 +6753,7 @@ class Engine:
     def _resolve_job_interval(
         self, state: GameState, interval: _JobInterval, *,
         remove_terminal: bool = True, revalidate_drone_reserve: bool = False,
+        stop_on_core_shutdown: bool = False,
     ) -> tuple[list[Event], tuple[str, ...]]:
         """Resolve productive risk and due effects once, in scheduler order.
 
@@ -6628,6 +6767,9 @@ class Engine:
         if any(state.jobs.jobs[key].status != JobStatus.RUNNING for key in interval.job_keys):
             raise ValueError("job changed status before interval resolution")
         for job_id in interval.job_keys:
+            if (stop_on_core_shutdown
+                    and state.ship.systems["core_os"].state == SystemState.OFFLINE):
+                break
             job = state.jobs.jobs[job_id]
             if job.status != JobStatus.RUNNING:
                 # An earlier same-instant outcome can cancel a later job.

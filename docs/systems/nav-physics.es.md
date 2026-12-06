@@ -510,15 +510,37 @@ maniobra propulsiva nueva y replantear desde posición y beta reales.
 
 ## Arranque ante sistemas críticos apagados (PT001-06A)
 
-Un tick físico con `core_os` o `life_support` apagado sigue rechazándose
-atómicamente: faltan transiciones causales de supervivencia. El tick inicial
+En la fase 06A, un tick físico con `core_os` o `life_support` apagado se
+rechazaba atómicamente: faltaban transiciones causales de supervivencia. El tick inicial
 de CLI y Textual conserva la partida cargada, informa del bloqueo y deja el
 avance automático pausado. No atribuye tiempo transcurrido ni reactiva ningún
 sistema. Los comandos públicos no pueden apagar estos sistemas críticos
 durante un tránsito físico, para evitar nuevos estados sin avance soportado.
 La política existente de terminal impide encender `core_os` desde un terminal
-sin control; la partida real afectada permanece bloqueada para avanzar. Resolver
-esa transición exige una intervención separada y no forma parte de 06A.
+sin control; la partida real afectada permanecía bloqueada para avanzar. 06B1
+resuelve abajo la transición del core; la gracia del soporte vital queda para 06B2.
+
+## Apagado terminal de core_os durante movimiento físico (PT001-06B1)
+
+El selector físico ya corta en fronteras integradas de salud de sistemas y
+electricidad. Ante el apagado efectivo de `core_os`, la vía física usa la
+rutina ordinaria de consecuencias de supervivencia para confirmar
+`terminal survival: core_os_offline`. Un core ya apagado lo confirma en el
+instante inicial, sin movimiento. En una frontera alcanzada se conservan hasta
+ese instante la posición, velocidad, relojes G/P/B, electricidad, desgaste y
+ETA/riesgo transcurridos de trabajos. Allí cesan los resultados discretos de
+trabajos, oportunidades posteriores, cambios de fase y movimiento. Un
+terminal exactamente en el horizonte solicitado vuelve normalmente; si resta
+duración, `GameLoop` informa del terminal y del tiempo confirmado. El tiempo
+automático se pausa y publica un aviso terminal localizado; la hibernación
+comunica un despertar terminal.
+
+El registro de tránsito físico y la velocidad positiva permanecen tras el
+apagado. No se produce llegada, waypoint de parada, devolución de combustible,
+reinicio de propulsión ni detención artificial. El guardado/carga de la
+versión vigente conserva bloqueo, posición y movimiento. La prevención del
+apagado público sigue vigente. La gracia física del soporte vital y su base
+temporal no cambian aquí; PT001-06B2 se ocupa de esa transición.
 
 ## Primer corte causal por desgaste de motores (NAV-BRAKE-01B3H-B2A)
 
@@ -1239,7 +1261,7 @@ combustible. Una salida interestelar permitida cobra una sola vez su nuevo
 viaje; la llegada efectiva elimina el waypoint anterior y sus enlaces activos
 sin borrar otras rutas adquiridas. Guardar y cargar conserva el waypoint de
 detención y permite partir después. Los cambios de rutas más amplios y
-PT001-06B siguen separados.
+PT001-06B2 sigue separado.
 
 **Implementado en D2B2-D1.** Una pérdida propulsiva efectiva, eléctrica u
 operativa, durante la aceleración nominal con beta positiva invalida el plan

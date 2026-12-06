@@ -1254,6 +1254,10 @@ def render_events(state, events, origin_override: str | None = None) -> None:
             "en": "Automatic physical advance stopped at an unresolved boundary: {detail}",
             "es": "Avance físico automático detenido en una frontera pendiente: {detail}",
         },
+        "terminal_survival": {
+            "en": "Automatic time stopped: survival has ended.",
+            "es": "Tiempo automático detenido: la supervivencia ha terminado.",
+        },
         "physical_critical_shutdown_blocked": {
             "en": "Cannot turn off {system_id} while the ship is moving.",
             "es": "No se puede apagar {system_id} mientras la nave está en movimiento.",

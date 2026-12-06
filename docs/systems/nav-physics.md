@@ -484,15 +484,35 @@ powered maneuver separately, and replan from actual position and beta.
 
 ## Startup with critical systems offline (PT001-06A)
 
-A physical tick with `core_os` or `life_support` offline remains atomically
-rejected: causal survival transitions are unavailable. The opening CLI and
+At the 06A stage, a physical tick with `core_os` or `life_support` offline was
+atomically rejected: causal survival transitions were unavailable. The opening CLI and
 Textual tick keeps the loaded save accessible, reports the boundary, and
 pauses automatic advance. It does not credit elapsed time or reactivate a
 system. Public commands cannot turn off these critical systems during physical
 transit, preventing new states whose advance is unsupported. Existing terminal
 policy prevents turning `core_os` on from a terminal without control; the
-affected real save remains unable to advance. Resolving that transition needs
-a separate intervention and is outside 06A.
+affected real save remained unable to advance. The core transition is resolved
+by 06B1 below; life-support grace remains for 06B2.
+
+## Terminal core shutdown during physical motion (PT001-06B1)
+
+The physical boundary selector already cuts at integrated system-health and
+electrical frontiers. At an effective `core_os` shutdown, the physical path now
+uses the ordinary survival consequence routine to confirm
+`terminal survival: core_os_offline`. An already offline core confirms this at
+the opening instant, with no movement. For a reached frontier, position,
+velocity, G/P/B clocks, electricity, wear and elapsed job ETA/risk remain
+accounted through that instant. Discrete work outcomes, later opportunities,
+phase changes and further motion stop there. A confirmed terminal at the
+requested horizon returns normally; a positive remainder is reported by
+`GameLoop` as terminal with its committed duration. Automatic time pauses and
+publishes a localized terminal notice; hibernation reports a terminal wake.
+
+The physical transit record and positive velocity remain intact on shutdown.
+No arrival, stopping waypoint, fuel refund, propulsion restart or artificial
+stop is produced. Current-version save/load preserves the lock, position and
+motion. Public shutdown prevention remains in force. Physical life-support
+grace and its time base are unchanged here; PT001-06B2 owns that transition.
 
 ## First causal engine-wear cut (NAV-BRAKE-01B3H-B2A)
 
@@ -1160,7 +1180,7 @@ route and fuel gates still apply. A permitted interstellar departure pays its
 new fare once; effective arrival removes the old waypoint and its live links
 without deleting other acquired routes. Save/load preserves the stopped
 waypoint and permits the same departure afterward. Broader route changes and
-PT001-06B remain separate.
+PT001-06B2 remains separate.
 
 **Implemented in D2B2-D1.** Effective electrical or operational propulsion
 loss during nominal acceleration at positive beta invalidates the paid plan and

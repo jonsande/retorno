@@ -93,7 +93,7 @@ enter inertia from actual motion with an emergency notice. D2B2-B restores
 braking automatically without another charge. Directed GameLoop regressions
 also cover electrical loss after a positive acceleration interval, emergency
 wake, persistence and fuel conservation. The beta-zero case is addressed in
-D2B2-D3; PT001-06B and NAV-BRAKE-01C remain open. See
+D2B2-D3; PT001-06B2 and NAV-BRAKE-01C remain open. See
 [navigation physics](../systems/nav-physics.md).
 
 **D2B2-D3 implemented locally:** a paid nominal departure cancelled before
@@ -164,7 +164,7 @@ subresolution ETA diagnosis remains open.
 | ID | Status | Issue or approved outcome; technical work remaining |
 | --- | --- | --- |
 | PT001-01/09 | B implemented; definitive general validation complete | Automatic time retains active-time debt after missed deadlines and recovers it in bounded, yielding steps. Pauses, manual advance, hibernation, errors and close discard debt; permitted restarts begin fresh epochs. 727 tests and 169 subtests passed. Sustained overload and real-terminal perception remain open; see the [diagnosis](../testing/pt001-01-09-diagnosis.md). |
-| PT001-06 | 06A: safe load; causal transition pending | The real save loads in CLI and Textual; time advance pauses with a visible explanation when `core_os` is already offline during physical transit. Public commands cannot turn off `core_os` or `life_support` during physical transit. Offline terminal restrictions remain: the affected save cannot resume travel without a future causal survival transition, outside 06A. |
+| PT001-06 | 06B1: physical core shutdown implemented; 06B2 pending | The real save confirms terminal `core_os` shutdown at the opening physical instant without movement. A shutdown reached during motion retains elapsed physical state and work debit, then stops further effects. GameLoop, automatic time and hibernation classify the result as terminal; current-version save/load preserves the lock and motion. Public critical-system shutdown prevention remains. Physical life-support grace belongs to 06B2. |
 | PT001-07 | Approved; definitive general validation complete | Variable charging load and reserve with a 25% SoC threshold, energy accounting, and causal cuts after effective electrical regulation. 677 tests and 169 subtests passed. |
 | TEMP-01 | B2E productive activation and B2V-A1/B/F implemented; TEMP-01B2 technical validation complete; PLAYTEST-002 next; B1A/B1B/B1C consolidated; B2A/B2B/B2C approved; B2D1/F internal; B2D2/F survival approved; B2D2B/F, B2D2C/F, B2D3A/F and B2D3B/F implemented internally | [Passive bay repair](../systems/drone-passive-repair.md) uses persisted one-second ship-proper opportunities. [Emergency job risk](../systems/emergency-job-risk.md), including F/F2 numerical fixes, uses a persistent exponential threshold and cumulative exposure. B1C extracts the historical ordinary tick into named phases, while F/F2 preserve physical local-duration and endpoint resolution. Definitive user-run general validation after B1C-F2: **771 tests and 169 subtests passed in 484.24 s**. The [ordinary causal design](../systems/ordinary-causal-advance.md) coordinates scheduled lore, known radio windows, recovery and exact G-time life-support expiry on transactional legs; B2D2-F reports terminal shutdown at exact endpoints and zero duration. B2D2B separates selected terminal shedding from prior energy and integrated-quality wear, then revalidates work and radio. B2D2B-F aligns exact electrical threshold direction in the selector and causal integrator and prevents early timer shedding. A full seed-1810 new game completes a 1,000,000 G-second internal request in directed validation. B2E now routes productive ordinary advancement through the causal coordinator. B2D2C selects integrated system-health, hull-floor and radiological cuts, then resolves generation, distribution, jobs, radio and survival at their frontiers. B2D2C-F accounts for elapsed job ETA and hazard before terminal core shutdown and removes redundant strict-health equality cuts at advanced clocks. B2D3A/F coordinates drone maintenance, battery/dose frontiers, return and disabled operators. B2D3B adds fractional G alert age, effective alert/radiation frontiers and endpoint revalidation on the internal path; B2D3B-F coordinates final opportunities with arithmetic request closure. All productive jobs remain G; TEMP-01B3 and later TEMP-01C/D/E/F migrations have not started. |
 | PT001-08 | 08-F2 implemented; focused validation complete | Normal Textual hibernation stays dark during processing; CLI remains silent after its cleared screen. Existing debug mode shows real progress. Ordinary and legitimate emergency wakes retain their sequence. Exceptions and returned causal blocks pause automatic time, show actual progress, and omit wake narration; the recorded end event reports a technical stop on later consultation. CLI can still save on exit. |
@@ -176,8 +176,8 @@ subresolution ETA diagnosis remains open.
 | PT001-11 | Approved design; implementation pending | `ACTIVE` during acceleration and braking; `STANDBY` during cruise with early reactivation; automatic `OFFLINE` after the ship actually stops at its destination. Separate operational state, system health, and disconnection cause. Reactivation for a new departure, power use, wear, and startup times need definition in NAV-BRAKE-01C. |
 
 These rows distinguish observed defects from approved future behavior. None
-claims PT001-11 is implemented; PT001-06 only has the 06A
-load and prevention safeguards. Causal, economic,
+claims PT001-11 is implemented; PT001-06B1 covers physical core shutdown
+while life-support grace remains pending. Causal, economic,
 transactional and knowledge contracts remain in force.
 
 ## Immediate TEMP-01 work
@@ -218,8 +218,8 @@ transactional and knowledge contracts remain in force.
 - **TEMP-01B3 and TEMP-01C/D/E/F:** retain the approved typed job-domain,
   onboard-work, drone, survival/records and external/narrative migrations in
   the order specified by the [temporal audit](../systems/temporal-bases-audit.md).
-- **PT001-06B:** causal survival transition for the affected physical-transit
-  save; only 06A safeguards are implemented.
+- **PT001-06B2:** physical life-support grace transition remains pending after
+  06B1 confirmed terminal core shutdown in the affected transit save.
 - **NAV-BRAKE-01B3H-D2B2:** A/B implemented locally; C/D remain pending.
   Retain the full identifier for the previously recorded D2B2 milestone.
 - **NAV-BRAKE-01C:** pending engine operational-state work associated with
