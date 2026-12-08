@@ -488,11 +488,10 @@ At the 06A stage, a physical tick with `core_os` or `life_support` offline was
 atomically rejected: causal survival transitions were unavailable. The opening CLI and
 Textual tick keeps the loaded save accessible, reports the boundary, and
 pauses automatic advance. It does not credit elapsed time or reactivate a
-system. Public commands cannot turn off these critical systems during physical
-transit, preventing new states whose advance is unsupported. Existing terminal
-policy prevents turning `core_os` on from a terminal without control; the
-affected real save remained unable to advance. The core transition is resolved
-by 06B1 below; life-support grace remains for 06B2.
+system. Public commands still prevent deliberate critical-system shutdown
+during physical transit. Existing terminal policy prevents turning `core_os`
+on from a terminal without control. The survival transitions are resolved by
+06B1 and 06B2 below.
 
 ## Terminal core shutdown during physical motion (PT001-06B1)
 
@@ -511,8 +510,29 @@ publishes a localized terminal notice; hibernation reports a terminal wake.
 The physical transit record and positive velocity remain intact on shutdown.
 No arrival, stopping waypoint, fuel refund, propulsion restart or artificial
 stop is produced. Current-version save/load preserves the lock, position and
-motion. Public shutdown prevention remains in force. Physical life-support
-grace and its time base are unchanged here; PT001-06B2 owns that transition.
+motion. Public shutdown prevention remains in force.
+
+## Life-support grace during physical motion (PT001-06B2)
+
+Effective `life_support` shutdown starts the existing viability grace. The
+physical selector cuts at its G-time expiry, and only intervals actually spent
+offline debit `life_support_offline_s`. A failure reached through wear or
+electrical regulation starts at its causal frontier; the preceding interval
+does not count. Recovery work may complete during grace, including exactly at
+expiry. At a tie, elapsed clocks, motion and work ETA/risk are charged first;
+endpoint work resolves before the ordinary survival consequence. A restored
+system resets the counter; otherwise expiry confirms
+`terminal survival: life_support_offline`. `core_os` shutdown retains terminal
+priority. The grace-start warning is issued once per outage at the same
+instant.
+
+At terminal expiry, physical motion and its positive velocity remain recorded
+at the reached point. No later movement, jobs, opportunities, arrival or fuel
+refund occurs. GameLoop reports committed duration; automatic time pauses with
+its terminal notice. Hibernation retains its critical-system emergency wake and
+terminal reporting. Current-version save/load preserves the grace counter and
+terminal state. The grace duration, G-time base, public commands and recovery
+policy are unchanged.
 
 ## First causal engine-wear cut (NAV-BRAKE-01B3H-B2A)
 
@@ -1179,8 +1199,8 @@ and fuel estimates use its actual coordinates. Ordinary engine, knowledge,
 route and fuel gates still apply. A permitted interstellar departure pays its
 new fare once; effective arrival removes the old waypoint and its live links
 without deleting other acquired routes. Save/load preserves the stopped
-waypoint and permits the same departure afterward. Broader route changes and
-PT001-06B2 remains separate.
+waypoint and permits the same departure afterward. Broader route changes
+remain separate.
 
 **Implemented in D2B2-D1.** Effective electrical or operational propulsion
 loss during nominal acceleration at positive beta invalidates the paid plan and

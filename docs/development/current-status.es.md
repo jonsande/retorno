@@ -101,8 +101,8 @@ movimiento real con aviso de emergencia. D2B2-B recupera automáticamente el
 frenado sin otro cobro. Las regresiones dirigidas mediante GameLoop también
 cubren la pérdida eléctrica tras un intervalo positivo de aceleración, el
 despertar de emergencia, la persistencia y la conservación del combustible.
-La pérdida con beta cero se aborda en D2B2-D3; PT001-06B2 y
-NAV-BRAKE-01C siguen pendientes. Véase [física de navegación](../systems/nav-physics.es.md).
+La pérdida con beta cero se aborda en D2B2-D3; NAV-BRAKE-01C sigue
+pendiente. Véase [física de navegación](../systems/nav-physics.es.md).
 
 **D2B2-D3 implementado localmente:** una salida nominal pagada que se cancela
 antes de acelerar físicamente devuelve una sola vez el combustible anticipado
@@ -192,8 +192,8 @@ siguiente actividad. El diagnóstico de ETA físico subresolución sigue abierto
 | PT001-11 | Diseño aprobado; implementación pendiente | `ACTIVE` durante aceleración y frenado; `STANDBY` durante crucero con reactivación anticipada; `OFFLINE` automático tras detenerse efectivamente en destino. Separar estado operativo, salud del sistema y causa de desconexión. La reactivación para una nueva partida, los consumos, el desgaste y los tiempos de arranque requieren concreción en NAV-BRAKE-01C. |
 
 La tabla distingue defectos observados de comportamiento futuro aprobado. No
-afirma que PT001-11 esté implementada; PT001-06B1 cubre el apagado físico de
-core y la gracia de soporte vital sigue pendiente. Siguen vigentes los
+afirma que PT001-11 esté implementada; PT001-06B1/B2 cubren el apagado físico
+de core y la gracia del soporte vital. Siguen vigentes los
 contratos causales, económicos, transaccionales y de conocimiento.
 
 ## Trabajo inmediato de TEMP-01
@@ -237,8 +237,11 @@ contratos causales, económicos, transaccionales y de conocimiento.
 - **TEMP-01B3 y TEMP-01C/D/E/F:** conservar las migraciones aprobadas de
   dominio tipado de trabajos, trabajo a bordo, drones, supervivencia/registros
   y evolución externa/narrativa en el orden de la [auditoría temporal](../systems/temporal-bases-audit.es.md).
-- **PT001-06B2:** sigue pendiente la transición de gracia física del soporte
-  vital tras confirmar 06B1 el terminal de core en la partida afectada.
+- **PT001-06B2 implementado localmente:** la gracia física del soporte vital
+  usa el cómputo en G, la recuperación y el orden terminal ordinarios en los
+  cortes causales, incluidas las reparaciones simultáneas. Las comprobaciones
+  dirigidas cubren GameLoop, el avance automático, el despertar de hibernación
+  y el guardado/carga vigente. Véase [física de navegación](../systems/nav-physics.es.md).
 - **NAV-BRAKE-01B3H-D2B2:** A/B implementados localmente; C/D pendientes.
   Conserva el identificador completo del hito antes registrado como D2B2.
 - **NAV-BRAKE-01C:** pendiente el estado operativo de motores asociado a

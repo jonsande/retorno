@@ -345,6 +345,13 @@ class Engine:
         """Resolve effective propulsion loss before a paid maneuver moves."""
         physical = state.ship.physical_transit
         assert physical is not None
+        life_support = state.ship.systems.get("life_support")
+        if (life_support is not None and life_support.state == SystemState.OFFLINE
+                and state.ship.life_support_offline_s
+                >= Balance.LIFE_SUPPORT_CRITICAL_GRACE_S):
+            # Zero-time work may still restore support before terminal
+            # settlement; it precedes any new propulsion decision.
+            return []
         intent = physical.intent
         available = self._physical_propulsion_available(state, intent)
         if available:
@@ -740,6 +747,14 @@ class Engine:
             staged.clock.last_dt = 0.0
             self._commit_physical_state(state, staged)
             return events
+        survival = self._settle_physical_survival_instant(staged)
+        for event in survival:
+            self._record_event(staged.events, event)
+        events.extend(survival)
+        if staged.os.terminal_lock:
+            staged.clock.last_dt = 0.0
+            self._commit_physical_state(state, staged)
+            return events
         physical = staged.ship.physical_transit
         assert physical is not None and physical.recovery_execution is not None
         recovery = physical.recovery_execution
@@ -1109,6 +1124,12 @@ class Engine:
             electrical.extend(self._apply_critical_system_consequences(
                 state, 0.0, report_grace_start=False))
             return electrical
+        survival = self._settle_physical_survival_instant(state)
+        for event in survival:
+            self._record_event(state.events, event)
+        electrical.extend(survival)
+        if state.os.terminal_lock:
+            return electrical
         if not self._physical_propulsion_available(state, "brake"):
             if physical.motion.beta <= 0:
                 raise RuntimeError("preventive braking loss has no residual physical motion")
@@ -1216,6 +1237,12 @@ class Engine:
                     self._apply_critical_system_consequences(
                         staged, 0.0, report_grace_start=False)
                     break
+                survival = self._settle_physical_survival_instant(staged)
+                for event in survival:
+                    self._record_event(staged.events, event)
+                events.extend(survival)
+                if staged.os.terminal_lock:
+                    break
                 events.extend(self._resume_inertial_braking(staged))
                 recovery = staged.ship.physical_transit.recovery_execution
                 if recovery is not None and not recovery.invalidated:
@@ -1223,6 +1250,12 @@ class Engine:
                     remaining = 0.0
                     break
                 continue
+            survival = self._settle_physical_survival_instant(staged)
+            for event in survival:
+                self._record_event(staged.events, event)
+            events.extend(survival)
+            if staged.os.terminal_lock:
+                break
             staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
             electrical = self._integrate_power_interval(staged, 0.0)
             for event in electrical:
@@ -1300,6 +1333,19 @@ class Engine:
                     self._apply_critical_system_consequences(
                         staged, 0.0, report_grace_start=False)
                     break
+            survival = self._settle_physical_survival_instant(staged)
+            for event in survival:
+                self._record_event(staged.events, event)
+            events.extend(survival)
+            if staged.os.terminal_lock:
+                break
+            from retorno.core.structural_recovery import advance_recovery_plans
+            advance_recovery_plans(staged)
+            radio = retry_radio_opportunities(staged)
+            for event in radio:
+                if not any(event is prior for prior in staged.events.recent):
+                    self._record_event(staged.events, event)
+            events.extend(radio)
             run_lore_scheduler_tick(staged)
             remaining = max(0.0, remaining - step)
             staged.ship.power.p_gen_kw = self._compute_p_gen(staged)
@@ -1495,6 +1541,15 @@ class Engine:
             if not resolved:
                 raise RuntimeError("zero-time physical job did not resolve")
 
+    def _settle_physical_survival_instant(self, state: GameState) -> list[Event]:
+        """Apply the ordinary survival consequence once at this physical instant."""
+        grace_reported = any(
+            event.t == int(state.clock.t)
+            and event.data.get("message_key") == "life_support_offline_grace_started"
+            for event in state.events.recent)
+        return self._apply_critical_system_consequences(
+            state, 0.0, report_grace_start=not grace_reported)
+
     def _physical_limit_selection(self, state: GameState, horizon_s: float):
         physical = state.ship.physical_transit
         assert physical is not None
@@ -1593,6 +1648,15 @@ class Engine:
                 and state.clock.t < Balance.BUS_INSTABILITY_AFTER_S <= state.clock.t + horizon_s):
             jobs += (TemporalLimit("power_bus_alert", "galactic",
                                    Balance.BUS_INSTABILITY_AFTER_S - state.clock.t),)
+        life_support = state.ship.systems.get("life_support")
+        if (life_support is not None and life_support.state == SystemState.OFFLINE
+                and not state.os.terminal_lock):
+            grace_remaining = (Balance.LIFE_SUPPORT_CRITICAL_GRACE_S
+                               - state.ship.life_support_offline_s)
+            if grace_remaining > 0:
+                jobs += (TemporalLimit("life_support_grace_expiry", "galactic",
+                                       grace_remaining,
+                                       validity="life_support_stays_offline"),)
         drone_limits = self._drone_battery_causal_limits(state)
         drone_limits.extend(self._drone_radiation_causal_limits(
             state, profile, segment, local_now, local_end - local_now))
@@ -1639,6 +1703,18 @@ class Engine:
             if not _staged:
                 self._commit_physical_state(target, state)
             return instant_events
+        instant_events.extend(self._settle_physical_survival_instant(state))
+        if state.os.terminal_lock:
+            state.clock.last_dt = 0.0
+            for event in instant_events:
+                if not any(event is prior for prior in state.events.recent):
+                    self._record_event(state.events, event)
+            if not _staged:
+                self._commit_physical_state(target, state)
+            return instant_events
+        life_support = state.ship.systems.get("life_support")
+        life_support_was_offline = (
+            life_support is not None and life_support.state == SystemState.OFFLINE)
         instant_events.extend(retry_radio_opportunities(state))
         repair_start = self._passive_repair_context(state)
         physical = state.ship.physical_transit
@@ -1695,8 +1771,7 @@ class Engine:
         if state.ship.in_transit or state.ship.docked_node_id is not None:
             raise RuntimeError("Physical segment requires an undocked, non-legacy transit")
         if (state.ship.systems.get("core_os") is None
-                or state.ship.systems.get("life_support") is None
-                or state.ship.systems["life_support"].state == SystemState.OFFLINE):
+                or state.ship.systems.get("life_support") is None):
             raise RuntimeError("Physical segment with critical survival transitions needs causal cuts")
         distribution = state.ship.systems.get("energy_distribution")
         if (distribution is not None
@@ -1934,6 +2009,12 @@ class Engine:
                         break
             system.health = health
             self._apply_health_state(system, staged, events, cause="degradation")
+        # Charge the regime that occupied this G interval. Endpoint wear,
+        # electrical changes and repairs belong to the next interval.
+        if life_support_was_offline:
+            staged.ship.life_support_offline_s += dt
+        else:
+            staged.ship.life_support_offline_s = 0.0
         if job_interval is not None:
             self._advance_job_timers(staged, job_interval, dt)
         core_os = staged.ship.systems.get("core_os")
@@ -1965,12 +2046,21 @@ class Engine:
                     self._commit_physical_state(target, staged)
                 return events
         if prepared_job_interval is None:
+            events.extend(self._settle_physical_survival_instant(staged))
+            if staged.os.terminal_lock:
+                self._update_alert_timers(staged.events, dt)
+                for event in events:
+                    if not any(event is prior for prior in staged.events.recent):
+                        self._record_event(staged.events, event)
+                if not _staged:
+                    self._commit_physical_state(target, staged)
+                return events
+        if prepared_job_interval is None:
             run_lore_scheduler_tick(staged)
         internal = internal_radiation_rate(staged.ship.radiation_env_rad_per_s,
                                            staged.ship.hull_integrity)
         events.extend(self._update_ship_radiation_level_alerts(
             staged, staged.ship.radiation_env_rad_per_s, internal))
-        events.extend(self._apply_critical_system_consequences(staged, dt))
         events.extend(self._update_alerts(staged, after.load_kw, after.generation_kw,
                                           staged.ship.power.power_quality))
         active_after = staged.ship.physical_transit
@@ -2051,9 +2141,10 @@ class Engine:
                 data={"destination_id": physical.original_destination_id,
                       "phase": "recovered_brake" if recovered_overshoot else "inertia"},
             ))
-        from retorno.core.structural_recovery import advance_recovery_plans
-        advance_recovery_plans(staged)
-        events.extend(retry_radio_opportunities(staged))
+        if prepared_job_interval is None:
+            from retorno.core.structural_recovery import advance_recovery_plans
+            advance_recovery_plans(staged)
+            events.extend(retry_radio_opportunities(staged))
         for event in events:
             if not any(event is prior for prior in staged.events.recent):
                 self._record_event(staged.events, event)

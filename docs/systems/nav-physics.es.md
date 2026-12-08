@@ -514,11 +514,10 @@ En la fase 06A, un tick físico con `core_os` o `life_support` apagado se
 rechazaba atómicamente: faltaban transiciones causales de supervivencia. El tick inicial
 de CLI y Textual conserva la partida cargada, informa del bloqueo y deja el
 avance automático pausado. No atribuye tiempo transcurrido ni reactiva ningún
-sistema. Los comandos públicos no pueden apagar estos sistemas críticos
-durante un tránsito físico, para evitar nuevos estados sin avance soportado.
-La política existente de terminal impide encender `core_os` desde un terminal
-sin control; la partida real afectada permanecía bloqueada para avanzar. 06B1
-resuelve abajo la transición del core; la gracia del soporte vital queda para 06B2.
+sistema. Los comandos públicos siguen impidiendo el apagado deliberado de
+sistemas críticos durante un tránsito físico. La política terminal vigente
+impide encender `core_os` desde un terminal sin control. Las transiciones de
+supervivencia se resuelven en 06B1 y 06B2, a continuación.
 
 ## Apagado terminal de core_os durante movimiento físico (PT001-06B1)
 
@@ -539,8 +538,32 @@ El registro de tránsito físico y la velocidad positiva permanecen tras el
 apagado. No se produce llegada, waypoint de parada, devolución de combustible,
 reinicio de propulsión ni detención artificial. El guardado/carga de la
 versión vigente conserva bloqueo, posición y movimiento. La prevención del
-apagado público sigue vigente. La gracia física del soporte vital y su base
-temporal no cambian aquí; PT001-06B2 se ocupa de esa transición.
+apagado público sigue vigente.
+
+## Gracia del soporte vital durante movimiento físico (PT001-06B2)
+
+El apagado efectivo de `life_support` inicia la gracia de viabilidad vigente.
+El selector físico corta en su vencimiento en G y solo los intervalos
+transcurridos realmente con el sistema apagado cargan
+`life_support_offline_s`. Una avería por desgaste o regulación eléctrica
+comienza en su frontera causal; el intervalo anterior no cuenta. Los trabajos
+pueden recuperar el sistema durante la gracia, incluso exactamente al vencer.
+En una coincidencia, se cargan primero los relojes, el movimiento y la
+ETA/riesgo de los trabajos; el trabajo del extremo se resuelve antes de la
+consecuencia ordinaria de supervivencia. La recuperación reinicia el contador;
+de lo contrario, el vencimiento confirma
+`terminal survival: life_support_offline`. El apagado de `core_os` conserva
+prioridad terminal. El inicio de cada apagado se avisa una sola vez en el
+mismo instante.
+
+Al agotarse la gracia, el movimiento físico y su velocidad positiva permanecen
+registrados en el punto alcanzado. No se producen movimiento, trabajos,
+oportunidades ni llegada posteriores, ni devolución de combustible. GameLoop
+comunica la duración confirmada; el tiempo automático se pausa con su aviso
+terminal. La hibernación conserva el despertar de emergencia por sistema
+crítico y la comunicación terminal. El guardado/carga vigente conserva el
+contador de gracia y el estado terminal. No cambian la duración de la gracia,
+su base G, los comandos públicos ni la política de recuperación.
 
 ## Primer corte causal por desgaste de motores (NAV-BRAKE-01B3H-B2A)
 
@@ -1260,8 +1283,8 @@ Siguen vigentes las restricciones ordinarias de motores, conocimiento, ruta y
 combustible. Una salida interestelar permitida cobra una sola vez su nuevo
 viaje; la llegada efectiva elimina el waypoint anterior y sus enlaces activos
 sin borrar otras rutas adquiridas. Guardar y cargar conserva el waypoint de
-detención y permite partir después. Los cambios de rutas más amplios y
-PT001-06B2 sigue separado.
+detención y permite partir después. Los cambios de rutas más amplios siguen
+separados.
 
 **Implementado en D2B2-D1.** Una pérdida propulsiva efectiva, eléctrica u
 operativa, durante la aceleración nominal con beta positiva invalida el plan

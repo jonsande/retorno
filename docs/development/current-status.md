@@ -93,7 +93,7 @@ enter inertia from actual motion with an emergency notice. D2B2-B restores
 braking automatically without another charge. Directed GameLoop regressions
 also cover electrical loss after a positive acceleration interval, emergency
 wake, persistence and fuel conservation. The beta-zero case is addressed in
-D2B2-D3; PT001-06B2 and NAV-BRAKE-01C remain open. See
+D2B2-D3; NAV-BRAKE-01C remains open. See
 [navigation physics](../systems/nav-physics.md).
 
 **D2B2-D3 implemented locally:** a paid nominal departure cancelled before
@@ -176,8 +176,8 @@ subresolution ETA diagnosis remains open.
 | PT001-11 | Approved design; implementation pending | `ACTIVE` during acceleration and braking; `STANDBY` during cruise with early reactivation; automatic `OFFLINE` after the ship actually stops at its destination. Separate operational state, system health, and disconnection cause. Reactivation for a new departure, power use, wear, and startup times need definition in NAV-BRAKE-01C. |
 
 These rows distinguish observed defects from approved future behavior. None
-claims PT001-11 is implemented; PT001-06B1 covers physical core shutdown
-while life-support grace remains pending. Causal, economic,
+claims PT001-11 is implemented; PT001-06B1/B2 cover physical core shutdown
+and life-support grace. Causal, economic,
 transactional and knowledge contracts remain in force.
 
 ## Immediate TEMP-01 work
@@ -218,8 +218,11 @@ transactional and knowledge contracts remain in force.
 - **TEMP-01B3 and TEMP-01C/D/E/F:** retain the approved typed job-domain,
   onboard-work, drone, survival/records and external/narrative migrations in
   the order specified by the [temporal audit](../systems/temporal-bases-audit.md).
-- **PT001-06B2:** physical life-support grace transition remains pending after
-  06B1 confirmed terminal core shutdown in the affected transit save.
+- **PT001-06B2 implemented locally:** physical life-support grace uses the
+  ordinary G-time debit, recovery and terminal order at causal cuts, including
+  simultaneous repairs. Directed checks cover GameLoop, automatic advance,
+  hibernation wake and current-version save/load. See
+  [navigation physics](../systems/nav-physics.md).
 - **NAV-BRAKE-01B3H-D2B2:** A/B implemented locally; C/D remain pending.
   Retain the full identifier for the previously recorded D2B2 milestone.
 - **NAV-BRAKE-01C:** pending engine operational-state work associated with
