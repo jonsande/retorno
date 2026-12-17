@@ -16,7 +16,7 @@ from retorno.core.nav_physics import LIGHT_YEAR_M, proper_time_in_segment
 from retorno.model.events import EventType
 from retorno.model.jobs import Job, JobStatus, JobType, TargetRef
 from retorno.model.systems import SystemState
-from retorno.runtime.loop import GameLoop, NavigationAdvanceBlocked
+from retorno.runtime.loop import GameLoop
 from tests.test_nav_engine_inertial import nominal_cut
 from tests.test_nav_engine_wear_cut import _critical_nominal
 from tests.test_nav_public_physical import public_game
@@ -56,11 +56,20 @@ def test_discharge_quality_transition_reports_legitimate_capacity_loss():
     game, loop = departed()
     game.ship.power.p_gen_base_kw = 2.0
     game.ship.power.e_batt_kwh = 1.0
-    with pytest.raises(NavigationAdvanceBlocked, match="propulsion capacity") as blocked:
-        loop.advance_interval(20000)
-    assert 0 < blocked.value.elapsed_s < 20000
-    assert game.clock.t == pytest.approx(blocked.value.elapsed_s)
-    assert game.ship.physical_transit is not None
+    fuel = game.ship.antimatter_capsules
+    events = loop.advance_interval(20000)
+    losses = [event for event in events if event.type == EventType.PROPULSION_LOST]
+    assert len(losses) == 1
+    assert losses[0].data["cause"] == "electrical"
+    assert losses[0].data["phase"] == "accelerate"
+    assert game.clock.t == pytest.approx(20000)
+    transit = game.ship.physical_transit
+    assert transit is not None
+    assert transit.inertial_continuation is not None
+    assert transit.nominal_plan.invalidated
+    assert transit.motion.beta > 0
+    assert transit.motion.distance_m > 0
+    assert game.ship.antimatter_capsules == fuel
     assert game.ship.power.e_batt_kwh < 1.0
 
 
@@ -68,11 +77,16 @@ def test_hibernation_labels_propulsion_loss_as_emergency():
     game, loop = departed()
     game.ship.power.p_gen_base_kw = 2.0
     game.ship.power.e_batt_kwh = 1.0
+    fuel = game.ship.antimatter_capsules
     result = repl._execute_hibernate(loop, .001)
     loop.stop()
     assert result.woke_early
-    assert result.wake_reason == "emergency:Physical propulsion capacity is unavailable"
+    assert result.wake_reason == "propulsion_lost"
     assert 0 < result.actual_years < .001
+    assert game.clock.t == pytest.approx(result.actual_years * Balance.YEAR_S)
+    assert game.ship.physical_transit.inertial_continuation is not None
+    assert game.ship.physical_transit.motion.beta > 0
+    assert game.ship.antimatter_capsules == fuel
 
 
 def test_battery_full_and_phase_end_at_same_instant():

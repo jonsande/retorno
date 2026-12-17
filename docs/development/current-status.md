@@ -223,7 +223,7 @@ transactional and knowledge contracts remain in force.
   simultaneous repairs. Directed checks cover GameLoop, automatic advance,
   hibernation wake and current-version save/load. See
   [navigation physics](../systems/nav-physics.md).
-- **NAV-BRAKE-01B3H-D2B2:** A/B implemented locally; C/D remain pending.
+- **NAV-BRAKE-01B3H-D2B2:** A/B/C/D implemented locally.
   Retain the full identifier for the previously recorded D2B2 milestone.
 - **NAV-BRAKE-01C:** pending engine operational-state work associated with
   PT001-11.

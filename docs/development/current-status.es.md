@@ -242,7 +242,7 @@ contratos causales, económicos, transaccionales y de conocimiento.
   cortes causales, incluidas las reparaciones simultáneas. Las comprobaciones
   dirigidas cubren GameLoop, el avance automático, el despertar de hibernación
   y el guardado/carga vigente. Véase [física de navegación](../systems/nav-physics.es.md).
-- **NAV-BRAKE-01B3H-D2B2:** A/B implementados localmente; C/D pendientes.
+- **NAV-BRAKE-01B3H-D2B2:** A/B/C/D implementados localmente.
   Conserva el identificador completo del hito antes registrado como D2B2.
 - **NAV-BRAKE-01C:** pendiente el estado operativo de motores asociado a
   PT001-11.
